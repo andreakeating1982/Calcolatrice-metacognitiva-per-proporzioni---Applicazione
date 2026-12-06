@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Tipologie supportate e limiti — Calcolatrice metacognitiva per proporzioni</title>
+<style>
+@font-face { font-family: OpenDyslexic; src: url('../public/fonts/OpenDyslexic-Regular.ttf'); font-weight:400; }
+@font-face { font-family: OpenDyslexic; src: url('../public/fonts/OpenDyslexic-Bold.ttf'); font-weight:700; }
+@page { size:A4; margin:18mm 19mm 20mm; @bottom-center { content: 'Pagina ' counter(page) ' di ' counter(pages); font: 9pt OpenDyslexic; color:#4e3328; } }
+* { box-sizing:border-box; }
+html { color:#17120e; font-family:OpenDyslexic, sans-serif; }
+body { margin:0; font-size:12pt; line-height:1.5; }
+h1,h2,h3 { color:#783819; line-height:1.3; break-after:avoid; }
+h1 { text-align:center; font-size:18pt; margin:0 0 4mm; }
+h2 { font-size:15pt; margin:0 0 4mm; }
+h3 { font-size:12.5pt; margin:3.5mm 0 1.5mm; }
+p { margin:0 0 3mm; }
+ul { padding-left:7mm; margin:2mm 0 4mm; }
+li { margin-bottom:2.2mm; }
+section.page { break-before:page; }
+section.page:first-of-type { break-before:auto; }
+.box { background:#fbf4e6; border:1px solid #dacbb6; border-radius:3mm; padding:3.5mm 4.5mm; margin:3mm 0; break-inside:avoid; }
+.example { color:#1a1a1a; background:#fff; border-left:2mm solid #91624b; padding:2mm 3mm; margin:2mm 0 3.5mm; overflow-wrap:anywhere; }
+table { width:100%; border-collapse:collapse; margin:3mm 0 4mm; font-size:10.5pt; line-height:1.4; }
+th,td { border:1px solid #c8c5c2; padding:2.5mm 3mm; text-align:left; vertical-align:top; }
+th { background:#f2e7de; color:#5a250e; font-weight:700; }
+</style>
+</head>
+<body>
+<section class="page" aria-labelledby="titolo">
+<h1 id="titolo">TIPOLOGIE SUPPORTATE<br>E PROPRIETÀ DELLE PROPORZIONI</h1>
+<p style="text-align:center">Calcolatrice metacognitiva per proporzioni</p>
+<div class="box">
+<p>Questa calcolatrice metacognitiva risolve <strong>proporzioni matematiche</strong> (una o due incognite) e <strong>problemi semplici di testo</strong>, guidando ogni calcolo passo dopo passo per alleggerire il carico cognitivo.</p>
+</div>
+<h2>LE 5 PROPRIETÀ SELEZIONABILI</h2>
+<table aria-label="Proprietà delle proporzioni">
+<thead><tr><th style="width:34%">Proprietà delle proporzioni</th><th style="width:66%">Enunciato</th></tr></thead>
+<tbody>
+<tr><td><strong>Proprietà fondamentale</strong></td><td>Il prodotto dei medi è uguale al prodotto degli estremi.</td></tr>
+<tr><td><strong>Proprietà dell'invertire</strong></td><td>Se si scambia ogni antecedente con il proprio conseguente si ottiene un'altra proporzione.</td></tr>
+<tr><td><strong>Proprietà del permutare</strong></td><td>Se si scambiano tra loro i medi, o gli estremi, o entrambi, si ottengono altre proporzioni.</td></tr>
+<tr><td><strong>Proprietà del comporre</strong></td><td>La somma dei primi due termini sta al primo oppure al secondo termine come la somma degli ultimi due termini sta al terzo oppure al quarto termine.</td></tr>
+<tr><td><strong>Proprietà dello scomporre</strong></td><td>La differenza dei primi due termini sta al primo oppure al secondo termine come la differenza degli ultimi due termini sta al terzo oppure al quarto termine.</td></tr>
+</tbody></table>
+</section>
+
+<section class="page" aria-labelledby="tipologie">
+<h2 id="tipologie">PROPORZIONI SUPPORTATE E LIMITI</h2>
+<h3>1. Proporzioni con una incognita</h3>
+<ul>
+<li>Medio o estremo incognito con interi, frazioni, decimali, periodici, potenze, radici esatte ed espressioni numeriche tra parentesi: es. <code>3:x=6:8</code>, <code>(1/2+1/3):x=5:6</code>.</li>
+<li>Incognita in espressioni lineari o in due termini (ideali per comporre e scomporre): es. <code>(12-x):x=5:1</code>, <code>(x+15):x=8:3</code>.</li>
+<li>Proporzioni continue (medio proporzionale): es. <code>4:x=x:9</code>, <code>2:x=x:6</code>.</li>
+</ul>
+<h3>2. Proporzioni con due incognite</h3>
+<p>Scrivi la proporzione seguita dal punto e virgola <code>;</code> e dalla somma o differenza (o relazione lineare) delle due incognite:</p>
+<p class="example"><code>x:y=3:5; x+y=24</code> (con Proprietà del comporre)<br><code>x:y=7:3; x-y=16</code> oppure <code>x:y=3:7; y-x=16</code> (con Proprietà dello scomporre)<br><code>x:3=y:5; x+y=24</code> (con Proprietà del permutare o del comporre)</p>
+<h3>3. Limiti dichiarati</h3>
+<ul>
+<li>Non sono accettate equazioni generiche prive della forma di proporzione <code>A : B = C : D</code> (ad es. <code>2x+3=7</code>).</li>
+<li>Non sono supportati parametri letterali liberi, più di due incognite o incognite sotto il segno di radice.</li>
+<li>Se una proprietà scelta è incompatibile con il dato fornito (ad es. scomporre quando è nota solo la somma <code>x+y</code>), l’app segnala quale proprietà selezionare.</li>
+</ul>
+</section>
+</body>
+</html>

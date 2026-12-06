@@ -1,0 +1,51 @@
+/* Ritaglio foto: foto/testata scorrono, pagina sotto bloccata.
+   RUOTA SINISTRA/DESTRA e CHIUDI/RITAGLIA condividono UN riquadro centrato;
+   nessun AZZERA. Font proporzionale ≥ 14pt e interlinea ≥ 1.5. */
+.lf-crop-dialog {
+  overscroll-behavior: none;
+  font-size: 1.27rem;
+  line-height: var(--lf-lh, 1.65);
+}
+.lf-crop-scroll {
+  -webkit-overflow-scrolling: touch;
+  /* Il margine della scrollbar va riservato su entrambi i lati: altrimenti
+     la testata è centrata nel contenuto ma spostata rispetto alla finestra. */
+  scrollbar-gutter: stable both-edges;
+}
+/* Sovrascrive l'allineamento sm:text-left della testata Radix solo nel
+   cropper, conservando spazi uguali a sinistra e a destra del titolo. */
+.lf-crop-header { align-items: center; text-align: center !important; }
+.lf-crop-header h2 { width: 100%; text-align: center; font-size: 1.56rem; line-height: 1.5; }
+.lf-crop-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+}
+/* I pulsanti non devono comprimere icona e parole quando l'utente ingrandisce
+   il carattere. La larghezza minima segue il font: se due comandi non ci
+   stanno, il flex li dispone su righe centrate invece di farli sbordare.
+   Il limite al 50% rimane quando il testo è alla dimensione ordinaria. */
+.lf-crop-footer > button {
+  flex: 0 1 auto;
+  min-width: min(100%, 10rem);
+  max-width: max(min(100%, 10rem), calc(50% - 4px));
+  min-height: 48px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  font-size: 1.27rem;
+  line-height: 1.5;
+  padding: 8px 14px;
+  text-align: center;
+  justify-content: center;
+}
+/* Mouse E touch: trascinamento diretto da tutta l'area selezionata.
+   Nessuna icona necessaria. Lo scroll rimane sui margini e fuori dal crop. */
+.lf-crop-move {
+  pointer-events: auto;
+  touch-action: none;
+}

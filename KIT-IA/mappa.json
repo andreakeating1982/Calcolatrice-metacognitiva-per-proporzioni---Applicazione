@@ -1,0 +1,163 @@
+{
+  "versione": "9947",
+  "commit_runtime": "7a0f5624e15f1a3ae27cd27b5281554a79db1da8",
+  "aree": [
+    {
+      "id": "voce",
+      "titolo": "Microfono e bozza di risposta, pagine 2 e 3",
+      "portare": "Riusa il registratore; collega la notazione, il parser e la conferma del target. Non inviare la risposta attesa. Il verbale resta separato dalla bozza.",
+      "fonti": {
+        "src/hooks/useRecorder.ts": ["export const MAX_RECORDING_SECONDS", "async function blobToWav", "export function useRecorder"],
+        "src/components/EquationCanvasAnswer.tsx": ["async function insertSpokenIntoBox", "data-testid={`pulsante-dettatura-box-", "data-testid={`inserisci-dettato-box-"],
+        "src/components/EquationInput.tsx": ["function insertSpokenIntoExercise"],
+        "src/lib/spokenEquation.ts": ["export function spokenBoxAnswer"],
+        "src/lib/equationAI.server.ts": ["export async function transcribeAudio", "export async function parseSpoken"]
+      },
+      "equazioni": ["src/components/EquationCanvasAnswer.tsx", "src/components/EquationInput.tsx", "src/hooks/useRecorder.ts", "src/lib/spokenEquation.ts"],
+      "espressioni": ["client/src/components/NumberInputCanvas.tsx", "client/src/pages/EsercizioFrazioni.tsx", "client/src/pages/EspressioniExercises.tsx", "server/index.ts"]
+    },
+    {
+      "id": "grafia",
+      "titolo": "Lettura rapida senza indovinare: IA visiva, cache e ONNX su richiesta",
+      "portare": "Riusa il rendering dei tratti e la deduplicazione; conserva i bias e il soccorso geometrico di ciascuna materia. Non sostituire modelli o geometria del target senza prova.",
+      "fonti": {
+        "src/components/MathDrawCanvas.tsx": ["export function MathDrawCanvas", "getCoalescedEvents"],
+        "src/lib/handwritingInk.ts": ["function targetSizeForBias", "function strokeSignature", "const MAX_CACHE", "export function prefetchHandwritingWithAi", "export async function readHandwritingWithAi"],
+        "src/hooks/useMathRecognition.ts": ["function avviaCaricamento", "let codaInferenza"],
+        "src/lib/recognizePipeline.ts": ["export async function recognizeInk"],
+        "src/components/EquationInput.tsx": ["async function addHand"],
+        "src/components/EquationCanvasAnswer.tsx": ["function primeRecognition", "async function recognizeAnswer"],
+        "src/lib/handwritingPrompt.ts": ["export function handwritingPrompt"]
+      },
+      "equazioni": ["src/lib/handwritingInk.ts", "src/hooks/useMathRecognition.ts", "src/components/MathDrawCanvas.tsx"],
+      "espressioni": ["client/src/lib/recognizePipeline.ts", "client/src/hooks/useMathRecognition.ts", "client/src/components/MathDrawCanvas.tsx", "client/src/lib/recognizePiece.ts"]
+    },
+    {
+      "id": "avvio",
+      "titolo": "Percorso locale immediato e problemi in italiano",
+      "portare": "Per una formula riconosciuta usa il piano verificato del target. Per testo libero mostra la proposta controllabile; invalida risposte fuori data. Nessun numero cambiato, nessun risultato anticipato.",
+      "fonti": {
+        "src/components/EquationClone.tsx": ["function startExercise"],
+        "src/components/EquationInput.tsx": ["const localAnalysis =", "const regenerateProposal", "function handleConfirmAndProceed"],
+        "src/lib/mixedExercise.ts": ["export function hasProportionExerciseInText", "export function recommendProportionAnalysis"],
+        "src/lib/equationAI.server.ts": ["export async function suggestProportionExplanation"]
+      },
+      "equazioni": ["src/components/EquationInput.tsx", "src/components/EquationClone.tsx", "src/lib/numericExercise.ts", "src/lib/equazioni.ts"],
+      "espressioni": ["client/src/pages/EspressioniExercises.tsx", "client/src/pages/EsercizioFrazioni.tsx", "server/costruisci.ts", "client/src/lib/espressioni.ts"]
+    },
+    {
+      "id": "box",
+      "titolo": "Carico cognitivo, soglia 15, pulsante SELEZIONA MODALITÀ DI SVOLGIMENTO e modalità guidata/autonoma",
+      "portare": "Conta solo i box realmente interattivi sul metodo corrente; avvisa prima di iniziare se >15, non troncare. In Pagina 2 il selettore modalità è il 4° pulsante uniforme con menu a tendina centrato (nativo + fallback) e spiegazione solo dopo la scelta. Ricalcola da risposte inserite solo con il motore destinatario.",
+      "fonti": {
+        "src/components/EquationInput.tsx": ["const estimatedBoxCount", "avviso-superamento-15-box-pagina-2", "const BOX_MODE_LABEL", "select-modalita-box"],
+        "src/components/BoxModeMenuFallback.tsx": ["export default function BoxModeMenuFallback", "clone-mode-menu"],
+        "src/clone-widget.css": [".clone-mode-control", ".clone-mode-select", ".clone-mode-option"],
+        "src/components/EquationClone.tsx": ["if (freeMode)", "totale-box-ia", "avviso-superamento-15-box", "onCompleteAll={freeMode"],
+        "src/lib/proporzioni.ts": ["export function buildProportion("],
+        "src/lib/proporzioni.test-run.ts": ["const ALL_PROPS"],
+        "scripts/qa-modalita-select.mjs": ["SELEZIONA MODALITÀ DI SVOLGIMENTO"]
+      },
+      "equazioni": ["src/components/EquationInput.tsx", "src/components/EquationClone.tsx", "src/clone-widget.css", "src/lib/numericExercise.ts", "src/lib/guidedProducts.ts", "src/lib/equationProgress.ts"],
+      "espressioni": ["server/costruisci.ts", "client/src/lib/progressiveExpression.ts", "client/src/pages/EsercizioFrazioni.tsx", "client/src/clone-widget.css", "server/catene-unico-box.test.ts"]
+    },
+    {
+      "id": "comandi",
+      "titolo": "Tastiera, dettatura e calcolatrice scientifica",
+      "portare": "DIGITA IL VALORE seguito da DETTATURA VOCALE nello stesso gruppo, poi CALCOLATRICE SCIENTIFICA. Non duplicare header né perdere focus, bozza o progresso tornando dalla scheda.",
+      "fonti": {
+        "src/components/EquationCanvasAnswer.tsx": ["data-testid={`digita-valore-box-", "data-testid=\"calculator-open\""],
+        "src/components/CalculatorPanel.tsx": ["CALCOLATRICE SCIENTIFICA APERTA"],
+        "src/clone-widget.css": [".clone-answer-actions", ".clone-box-audio-panel"]
+      },
+      "equazioni": ["src/components/CalculatorPanel.tsx", "src/components/EquationCanvasAnswer.tsx", "src/clone-widget.css"],
+      "espressioni": ["client/src/components/CalculatorPanel.tsx", "client/src/components/NumberInputCanvas.tsx", "client/src/clone-widget.css"]
+    },
+    {
+      "id": "cornice",
+      "titolo": "Cornice dinamica Blogger: schermo intero sbloccato, font isolato, sblocco anti-loop e microfono",
+      "portare": "Usa cornice-dinamica/CORNICE-PORTABILITA-IA.md e cornice-dinamica/genera-cornice.py per rigenerare la cornice del target con famiglia font dedicata (mai 'OpenDyslexic'), 612 righe senza Base64, fullscreen (sticky + flex: 1 0 auto + fsEl === cornice + labvisivo:fullscreen), sblocco congelatoFino = 0, fix ';' e allow=\"microphone\". Lato app porta fullscreenMessage in heightSync.ts, html.lf-fullscreen nel CSS e Permissions-Policy. Verifica con KIT-IA/qa-cornice.mjs. Non cambiare automaticamente Blogger né copiare l'URL di Proporzioni.",
+      "fonti": {
+        "src/lib/heightSync.ts": ["function fullscreenMessage", "labvisivo:fullscreen", "html.classList.toggle('lf-fullscreen'"],
+        "src/clone-widget.css": ["html.lf-fullscreen .expr-input-frame", "html.lf-fullscreen .expr-input-page"],
+        "cornice-dinamica/embed-proporzioni-dedicata.html": ["font-family: 'OpenDyslexicProporzioniCornice'", "position: sticky;", "flex: 1 0 auto;", "var valorePrecedente = ultimoValore;", "congelatoFino = 0;", "function notificaFullscreen()", "var attivo = fsEl === cornice;", "allow=\"microphone\""],
+        "cornice-dinamica/genera-cornice.py": ["def genera_contenuto(", "def verifica_html("],
+        "cornice-dinamica/CORNICE-PORTABILITA-IA.md": ["Passo 1 · Lato app", "Passo 2 · Genera la nuova cornice HTML dedicata"],
+        "KIT-IA/qa-cornice.mjs": ["hasGenericOpenDyslexicFace", "frame2Fullscreen"],
+        "src/routes/__root.tsx": ["Permissions-Policy"],
+        "public/_headers": ["Permissions-Policy"]
+      },
+      "equazioni": ["src/lib/heightSync.ts", "src/clone-widget.css", "cornice-dinamica/embed-equazioni-dedicata.html", "public/_headers", "src/routes/__root.tsx"],
+      "espressioni": ["client/src/lib/heightSync.ts", "client/src/clone-widget.css", "cornice-dinamica/embed-espressioni-dedicata.html", "server/index.ts"]
+    },
+    {
+      "id": "accessibilita",
+      "titolo": "Anti-anticipazione, accessibilità e PDF",
+      "portare": "Metodo breve, non risultato. Il feedback, la lettura, le pillole e il PDF seguono i passi e i permessi del target: non copiare il PDF delle proporzioni.",
+      "fonti": {
+        "src/hooks/useReadAloud.ts": ["export function getReadableText", "export function latexToSpeech"],
+        "src/components/AccessibilityToolbar.tsx": ["export function AccessibilityToolbar"],
+        "src/contexts/AccessibilityContext.tsx": ["export function AccessibilityProvider"],
+        "src/lib/equationPdf.ts": ["export function buildEquationPdfHtml"],
+        "src/components/EquationClone.tsx": ["function approvedCoach"]
+      },
+      "equazioni": ["src/hooks/useReadAloud.ts", "src/lib/equationPdf.ts", "src/lib/equationPreBoxPill.ts"],
+      "espressioni": ["client/src/hooks/useReadAloud.ts", "client/src/lib/promptSicuri.ts", "client/src/pages/EsercizioFrazioni.tsx"]
+    },
+    {
+      "id": "email_pdf",
+      "titolo": "Invio del PDF finale per email con destinatario modificabile (ultima pagina)",
+      "portare": "Porta il flusso dell'ultima pagina (pulsante INVIA IL PDF PER EMAIL, sezione espandibile INDIRIZZO EMAIL DESTINATARIO con ripristino predefinito e persistenza locale, modale ShareReturnPanel con copia link, apri Gmail, scarica PDF e torna all'esercizio) e l'endpoint autenticato/rate-limited POST /api/share-pdf con controllo magic bytes %PDF- e limite 2 MB. Genera il PDF con il contenuto e le regole del target (non copiare il generatore delle proporzioni né credenziali/storage della donatrice); in Espressioni implementa la rotta nello stack Express esistente.",
+      "fonti": {
+        "src/routes/api/share-pdf.ts": ["const MAX_PDF_BYTES", "hasPdfMagicHeader", "saveFile"],
+        "src/lib/proportionPdfDoc.ts": ["export function buildProportionPdfFileName", "export function uint8ArrayToBase64", "export async function buildProportionPdfBytes"],
+        "src/components/CalculatorPanel.tsx": ["export const DEFAULT_SHARE_EMAIL", "export function isEmailDestination", "export function ReturnModalFrame", "export function ShareReturnPanel"],
+        "src/components/EquationClone.tsx": ["<ShareReturnPanel", "clone-share-details"],
+        "scripts/qa-pdf-doc.ts": ["buildProportionPdfBytes"],
+        "scripts/qa-email-font-formulas.mjs": ["/api/share-pdf"]
+      },
+      "equazioni": ["src/routes/api/share-pdf.ts", "src/components/CalculatorPanel.tsx", "src/components/EquationClone.tsx", "src/lib/equationPdf.ts", "package.json"],
+      "espressioni": ["server/index.ts", "client/src/components/CalculatorPanel.tsx", "client/src/pages/EsercizioFrazioni.tsx", "package.json"]
+    },
+    {
+      "id": "tipografia",
+      "titolo": "Scala tipografica proporzionale (font minimo 14 pt) e interlinea minima 1,5 su tutte le pagine inclusa la prima",
+      "portare": "Applica la scala proporzionale (1,56x) con pavimento assoluto 1.17rem (14,04 pt = 18,72 px a scala 100%) e interlinea >= 1,5 su tutte le schermate dell'app, inclusa la Prima Pagina (.lf-welcome / .clone-welcome-card con larghezza max 600px e colonna singola su smartphone/testo grande) e i modali (ritaglio foto, calcolatrice, condivisione email). Mantieni la barra di accessibilità compatta e funzionante (A-/A+ 80-160%, interlinea, Alto Contrasto). Verifica con scripts/qa-email-font-formulas.mjs su desktop e smartphone.",
+      "fonti": {
+        "src/clone-widget.css": [".clone-welcome-card", "font-size:1.56rem", "font-size:1.17rem", "line-height:var(--lf-lh,1.65)"],
+        "src/photo-crop.css": ["font-size: 1.27rem;", "font-size: 1.56rem;"],
+        "src/components/CropDialog.tsx": ["lf-crop-dialog", "min-h-12"],
+        "scripts/qa-email-font-formulas.mjs": ["auditTypography"]
+      },
+      "equazioni": ["src/clone-widget.css", "src/photo-crop.css", "src/components/CropDialog.tsx"],
+      "espressioni": ["client/src/clone-widget.css", "client/src/photo-crop.css", "client/src/components/CropDialog.tsx"]
+    },
+    {
+      "id": "formule_box",
+      "titolo": "Formule nei box sempre in grassetto marrone (#8B3A1A, #ffdb7b in Alto Contrasto)",
+      "portare": "Evidenzia in grassetto marrone scuro (#8B3A1A, e #ffdb7b in html.lf-hc) tutte le formule matematiche dentro i box di calcolo: blocchi KaTeX (.clone-box-formula su operazione, formula guida e soluzione mostrata) e formule inline dentro le istruzioni testuali tramite splitBoxInstructionFormulas (.clone-inline-formula). Non alterare mai la pillola pre-box sopra il box (evidenziazione rossa #C81E1E del conto attivo) e non evidenziare parole italiane comuni.",
+      "fonti": {
+        "src/lib/boxInlineFormulas.ts": ["export function splitBoxInstructionFormulas", "COMPOUND_FORMULA"],
+        "src/components/EquationClone.tsx": ["clone-box-formula", "splitBoxInstructionFormulas"],
+        "src/clone-widget.css": [".clone-box-formula", ".clone-inline-formula", "color:#8B3A1A", "color:#ffdb7b"],
+        "scripts/qa-email-font-formulas.mjs": ["formulaCheck"]
+      },
+      "equazioni": ["src/lib/boxInlineFormulas.ts", "src/components/EquationClone.tsx", "src/clone-widget.css"],
+      "espressioni": ["client/src/lib/boxInlineFormulas.ts", "client/src/pages/EsercizioFrazioni.tsx", "client/src/clone-widget.css"]
+    },
+    {
+      "id": "servizi",
+      "titolo": "Sessione tecnica, tempi limite e servizi IA",
+      "portare": "Parità di controllo server prima di abilitare voce/visione e condivisione PDF (/api/share-pdf). Conservare auth locale, scadenza, dimensioni, quote, segreti solo server. Non copiare URL, namespace o chiavi.",
+      "fonti": {
+        "src/lib/aiRequest.ts": ["export function warmAiSession", "export async function aiRequest"],
+        "src/lib/equationAI.server.ts": ["async function callFastModel"],
+        "src/routes/api/ai/$action.ts": ["const MAX_JSON", "allowAnonymous: true"],
+        "src/routes/api/share-pdf.ts": ["const MAX_JSON_BYTES", "consumeLimit"],
+        "src/lib/aiRateLimit.server.ts": ["export async function consumeLimit"]
+      },
+      "equazioni": ["src/routes/api/ai/$action.ts", "src/routes/api/share-pdf.ts", "src/lib/aiRateLimit.server.ts", "src/lib/aiRequest.ts"],
+      "espressioni": ["server/index.ts", "server/costruisci.ts", "client/src/lib/aiVerify.ts"]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+# Dependencies
+**/node_modules
+.pnpm-store/
+
+# Build outputs
+dist/
+dist-render/
+*.verifica.json
+__pycache__/
+.wrangler/
+.tanstack/
+
+# Environment variables
+.env
+.env.local
+.dev.vars
+.env.*.local
+.env.*
+!.env.example
+.dev.vars.*
+*.log
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+.DS_Store

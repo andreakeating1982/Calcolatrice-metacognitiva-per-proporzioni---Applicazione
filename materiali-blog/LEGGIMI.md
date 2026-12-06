@@ -1,0 +1,3 @@
+# Materiali editoriali della versione 9947
+
+Il DOCX è il post breve e il PNG è la copertina già approvata per **Calcolatrice metacognitiva per proporzioni**. Non sono componenti della UI. La cornice dedicata (Codice 16) e gli strumenti per clonare le sue modifiche su Equazioni ed Espressioni sono in `../cornice-dinamica/` (`embed-proporzioni-dedicata.html`, `CORNICE-PORTABILITA-IA.md`, `genera-cornice.py`). Non è stata riletta o sostituita la pagina Blogger in occasione di questo ZIP. Per aggiornare Equazioni o Espressioni non copiare questo post, questa foto, il nome dell’app o il suo URL. Non è inclusa la raccolta generale dei codici di tutte le app, non necessaria al port.

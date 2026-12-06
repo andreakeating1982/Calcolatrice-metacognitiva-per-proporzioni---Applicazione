@@ -1,0 +1,255 @@
+diff --git a/src/clone-widget.css b/src/clone-widget.css
+index c065e13..58b07ae 100644
+--- a/src/clone-widget.css
++++ b/src/clone-widget.css
+@@ -3,8 +3,8 @@
+ .equation-widget input,.equation-widget textarea,.equation-widget .math-content,.equation-widget .math-content *,
+ .equation-widget .clone-solution,.equation-widget .clone-solution * { text-transform:none !important; }
+ .equation-widget input,.equation-widget textarea,.equation-widget select { font-family:OpenDyslexic,Cambria,Georgia,serif; }
+-.equation-widget button:focus-visible,.equation-widget input:focus-visible,.equation-widget textarea:focus-visible,.equation-widget select:focus-visible,.equation-widget summary:focus-visible,.equation-widget a:focus-visible { outline:3px solid #b71c1c; outline-offset:2px; }
+-.equation-widget button:disabled { opacity:.4; cursor:not-allowed; }
++.equation-widget button:focus-visible,.equation-widget input:focus-visible,.equation-widget textarea:focus-visible,.equation-widget select:focus-visible,.equation-widget .clone-mode-select:focus-visible + .clone-action-main,.equation-widget summary:focus-visible,.equation-widget a:focus-visible { outline:3px solid #b71c1c; outline-offset:2px; }
++.equation-widget button:disabled,.equation-widget .clone-mode-select:disabled + .clone-action-main { opacity:.4; cursor:not-allowed; }
+ .equation-widget p { margin:0; }
+ .equation-widget [role=toolbar] { flex:0 0 auto; }
+ .clone-welcome-frame { position:relative; }
+@@ -80,12 +80,15 @@ html.lf-fullscreen .expr-exercise-scroll { overflow:visible; overscroll-behavior
+ .clone-piece-minor { display:flex; align-items:center; gap:8px; }
+ .clone-piece-minor>* { flex:1; }
+ .clone-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:10px 16px; border:0; border-radius:12px; font-size:.875rem; line-height:1.3; font-weight:700; letter-spacing:.08em; transition:filter .15s; }
+-.clone-button:hover:not(:disabled),.clone-action-main:hover:not(:disabled) { filter:brightness(.94); }
++.clone-button:hover:not(:disabled),.clone-action-main:hover:not(:disabled),.clone-mode-select:hover:not(:disabled) + .clone-action-main { filter:brightness(.94); }
+ .clone-button.primary { background:var(--primary); color:var(--primary-foreground); }
+ .clone-button.pale { background:var(--secondary); color:var(--foreground); }
+ .clone-button.danger { background:var(--destructive); color:var(--destructive-foreground); }
+ .clone-button.compact { min-height:36px; border-radius:8px; padding:7px 12px; font-size:.75rem; letter-spacing:.025em; }
+-.clone-input-buttons { display:grid; grid-template-columns:minmax(0,1fr); width:min(100%,448px); margin:0 auto; gap:12px; }
++/* I primi quattro comandi condividono l'altezza del testo più lungo anche con font ingrandito.
++   Pannelli, spiegazione e conferma restano righe indipendenti, dimensionate sul contenuto. */
++.clone-input-buttons { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(4,1fr); width:min(100%,448px); margin:0 auto; gap:12px; }
++.clone-input-buttons:has(> .clone-audio-panel) { grid-template-rows:1fr auto repeat(3,1fr); }
+ .clone-action-main { width:100%; min-width:0; min-height:48px; display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:10px 20px; border:2px solid var(--primary); border-radius:12px; color:var(--primary-foreground); background:var(--primary); box-shadow:0 1px 3px rgba(0,0,0,.12); font-size:1rem; font-weight:700; line-height:1.25; overflow-wrap:anywhere; }
+ .clone-action-main svg { flex:none; }
+ .clone-audio-panel { display:flex; flex-direction:column; gap:24px; width:100%; padding:20px; border:2px solid color-mix(in oklab,var(--primary) 30%,transparent); border-radius:12px; background:var(--card); box-shadow:0 4px 8px rgba(0,0,0,.14); }
+@@ -120,17 +123,25 @@ html.lf-fullscreen .expr-exercise-scroll { overflow:visible; overscroll-behavior
+ .clone-proposal-loading { display:flex; flex-direction:column; gap:8px; margin-top:10px; padding:12px 14px; border:1px solid color-mix(in oklab,var(--primary) 35%,transparent); border-radius:10px; background:color-mix(in oklab,var(--secondary) 50%,var(--card)); color:var(--primary); font-size:.8125rem; font-weight:700; text-transform:none; }
+ .clone-proposal-status { margin-top:8px !important; padding:0 !important; background:transparent !important; color:var(--primary) !important; font-size:.78rem !important; font-weight:700; text-transform:none; text-align:center; }
+ .clone-proposal-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:10px; }
+-.clone-mode-box { width:100%; min-width:0; padding:10px 20px 12px; border:2px solid var(--primary); border-radius:12px; background:var(--primary); color:var(--primary-foreground); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+-.clone-mode-box-label { display:block; width:100%; color:var(--primary-foreground); font-size:.95rem; font-weight:700; line-height:1.25; text-align:center; }
+-.clone-select-wrap { position:relative; width:100%; margin-top:8px; }
+-.clone-mode-select { width:100%; min-height:44px; padding:8px 36px; border:1.5px solid rgba(255,255,255,.76); border-radius:9px; background-color:rgba(0,0,0,.12); background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; background-size:18px 18px; appearance:none; -webkit-appearance:none; color:var(--primary-foreground); font-size:.8rem; font-weight:700; line-height:1.4; text-align:center; text-align-last:center; -moz-text-align-last:center; cursor:pointer; }
+-.clone-mode-select option { background-color:#FAF8F5; color:#2E2118; font-weight:700; text-align:center; }
+-@media(max-width:480px) {
+-  .clone-mode-box { padding:10px 14px 12px; }
+-  .clone-mode-select { padding:8px 30px; font-size:.75rem; }
++.clone-mode-control { position:relative; display:grid; min-width:0; }
++.clone-mode-control > span.clone-action-main { pointer-events:none; }
++.clone-mode-select { position:absolute; z-index:1; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; font:inherit; }
++.clone-mode-select:disabled { cursor:not-allowed; }
++/* Il testo è centrato rispetto a tutta la riga, non allo spazio rimasto dopo una spunta. */
++.clone-mode-select { text-align:center; text-align-last:center; }
++.clone-mode-select option,.clone-mode-option { box-sizing:border-box; display:grid; grid-template-columns:minmax(0,1fr); align-items:center; width:100%; min-height:44px; padding:6px 12px; border:0; text-align:center; text-align-last:center; white-space:normal; overflow-wrap:anywhere; font-family:OpenDyslexic,Cambria,Georgia,serif; font-size:1rem; font-weight:400; line-height:var(--lf-lh,1.65); color:var(--foreground); background:var(--card); cursor:pointer; }
++.clone-mode-select option:checked,.clone-mode-option[data-state=checked] { background:#504943; color:#fff; font-weight:700; }
++.clone-mode-select option:focus-visible,.clone-mode-option[data-highlighted] { outline:2px solid currentColor; outline-offset:-3px; }
++@media (hover:hover) { .clone-mode-select option:not(:checked):hover,.clone-mode-option[data-highlighted]:not([data-state=checked]) { background:var(--secondary); color:var(--foreground); } }
++@supports (appearance:base-select) and selector(::picker(select)) {
++  .clone-mode-select,.clone-mode-select::picker(select) { appearance:base-select; }
++  .clone-mode-select::picker(select) { box-sizing:border-box; width:anchor-size(width); min-width:0; max-width:calc(100vw - 12px); max-height:60dvh; position-area:block-end; justify-self:anchor-center; position-try-order:normal; position-try-fallbacks:flip-block; margin-block:2px; padding:0; overflow:auto; border:1px solid var(--border); border-radius:6px; background:var(--card); box-shadow:0 2px 6px #2e211826; }
++  .clone-mode-select option::checkmark { display:none; }
+ }
+-.clone-mode-select:disabled { opacity:.55; cursor:not-allowed; }
+-.clone-mode-explanation { margin-top:10px !important; padding:10px 12px; border-radius:9px; border:1px solid rgba(255,255,255,.38); background:rgba(0,0,0,.16); color:var(--primary-foreground); font-size:.8rem; line-height:var(--lf-lh,1.55); text-transform:none; text-align:left; overflow-wrap:anywhere; }
++/* Fallback accessibile per i browser che disegnano fuori pagina le option native. */
++.clone-mode-menu { box-sizing:border-box; width:var(--radix-select-trigger-width); max-width:calc(100vw - 12px); max-height:min(60dvh,var(--radix-select-content-available-height)); overflow:hidden; border:1px solid var(--border); border-radius:6px; color:var(--foreground); background:var(--card); box-shadow:0 2px 6px #2e211826; z-index:80; }
++.clone-mode-option > span { min-width:0; }
++.clone-mode-explanation { padding:10px 12px; border-radius:9px; border:1px solid var(--border); background:var(--secondary); color:var(--foreground); font-size:.8rem; line-height:var(--lf-lh,1.55); text-transform:none; text-align:left; overflow-wrap:anywhere; }
+ .clone-action-main.clone-confirm-exercise { background:#5E2710; border-color:#5E2710; color:var(--primary-foreground); }
+ .clone-action-main.clone-confirm-exercise:disabled { opacity:1 !important; background:#6B2E15; border-color:#6B2E15; color:rgba(255,255,255,.86); }
+ .clone-problem-statement-card { width:100%; margin-top:10px; padding:12px 16px; border:1px solid #E5D8C9; border-radius:12px; background:#FAF8F5; color:var(--foreground); font-size:.9375rem; line-height:var(--lf-lh,1.65); text-align:left; text-transform:none; white-space:pre-line; overflow-wrap:anywhere; }
+@@ -288,11 +299,13 @@ html.lf-hc .clone-domain p,html.lf-hc .clone-property-statement,html.lf-hc .clon
+ html.lf-hc .clone-mixed-textarea,html.lf-hc .clone-proposal-textarea,html.lf-hc .clone-audio-box textarea { background-color:#111; color:#fff; border-color:#ffdb7b; }
+ html.lf-hc .clone-mic-frame-warning { background:#111; color:#fff; border-color:#ffdb7b; }
+ html.lf-hc .clone-mic-frame-warning a { color:#ffdb7b; }
+-html.lf-hc .clone-mode-box { background:#ffdf80; color:#000; border-color:#ffdf80; }
+-html.lf-hc .clone-mode-box-label { color:#000; }
+-html.lf-hc .clone-mode-select { background-color:#111; color:#fff; border-color:#000; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23ffdf80' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+-html.lf-hc .clone-mode-select option { background-color:#111; color:#fff; }
+-html.lf-hc .clone-mode-explanation { background:#111; color:#fff; border-color:#000; }
++html.lf-hc .clone-input-buttons .clone-action-main:focus-visible,html.lf-hc .clone-mode-select:focus-visible + .clone-action-main { outline-color:#ffdf80; }
++html.lf-hc .clone-mode-select option,html.lf-hc .clone-mode-option { background:#111; color:#fff; }
++html.lf-hc .clone-mode-select option:checked,html.lf-hc .clone-mode-option[data-state=checked] { background:#ffdf80; color:#000; }
++html.lf-hc .clone-mode-menu { border-color:#fff; }
++@supports (appearance:base-select) and selector(::picker(select)) { html.lf-hc .clone-mode-select::picker(select) { border-color:#fff; } }
++@media (forced-colors:active) { .clone-mode-select option:checked,.clone-mode-option[data-state=checked] { forced-color-adjust:none; color:HighlightText; background:Highlight; } }
++html.lf-hc .clone-mode-explanation { background:#111; color:#fff; border-color:#fff; }
+ html.lf-hc .clone-action-main.clone-confirm-exercise { background:#e6bc45; border-color:#e6bc45; color:#000; }
+ html.lf-hc .clone-proposal-status { color:#ffdb7b !important; }
+ html.lf-hc .clone-property-option { background:#111; color:#fff; border-color:#fff; }
+diff --git a/src/components/BoxModeMenuFallback.tsx b/src/components/BoxModeMenuFallback.tsx
+new file mode 100644
+index 0000000..d888c53
+--- /dev/null
++++ b/src/components/BoxModeMenuFallback.tsx
+@@ -0,0 +1,37 @@
++import * as Select from '@radix-ui/react-select';
++import { ChevronDown } from 'lucide-react';
++
++export type BoxModeValue = '' | 'guided' | 'free';
++type Props = {
++  options: ReadonlyArray<{ value: BoxModeValue; label: string }>;
++  value: BoxModeValue;
++  onChange: (value: BoxModeValue) => void;
++  disabled: boolean;
++};
++
++// Solo nei browser che non permettono di impaginare il popup nativo.
++// Radix gestisce focus, frecce, lettori di schermo, tocco e chiusura esterna.
++export default function BoxModeMenuFallback({ options, value, onChange, disabled }: Props) {
++  const title = options[0].label;
++  return (
++    <Select.Root value={value || 'none'} disabled={disabled} onValueChange={key => {
++      onChange(key === 'guided' || key === 'free' ? key : '');
++    }}>
++      <Select.Trigger className="clone-action-main" id="modalita-svolgimento-select" data-testid="select-modalita-box"
++        aria-label={title} aria-describedby={value ? 'modalita-nota' : undefined}>
++        <ChevronDown size={16} aria-hidden="true" /><span>{title}</span>
++      </Select.Trigger>
++      <Select.Portal>
++        <Select.Content className="clone-mode-menu" aria-label={title} position="popper" side="bottom" align="center" sideOffset={2} collisionPadding={6}>
++          <Select.Viewport>
++            {options.map(option => (
++              <Select.Item key={option.value} value={option.value || 'none'} className="clone-mode-option">
++                <Select.ItemText>{option.label}</Select.ItemText>
++              </Select.Item>
++            ))}
++          </Select.Viewport>
++        </Select.Content>
++      </Select.Portal>
++    </Select.Root>
++  );
++}
+diff --git a/src/components/EquationInput.tsx b/src/components/EquationInput.tsx
+index a7079fb..6543186 100644
+--- a/src/components/EquationInput.tsx
++++ b/src/components/EquationInput.tsx
+@@ -1,5 +1,5 @@
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+-import { Camera, LoaderCircle, Mic, RefreshCw, Trash2, Upload } from 'lucide-react';
++import { Camera, ChevronDown, LoaderCircle, Mic, RefreshCw, Trash2, Upload } from 'lucide-react';
+ import { MathDrawCanvas, type Stroke } from '@/components/MathDrawCanvas';
+ import { CropDialog } from '@/components/CropDialog';
+ import { useMathRecognition } from '@/hooks/useMathRecognition';
+@@ -29,6 +29,12 @@ export type StartExercisePayload = {
+ };
+ 
+ type ProposalStatus = 'idle' | 'waiting' | 'loading' | 'ready' | 'review' | 'error';
++const BOX_MODE_OPTIONS = [
++  { value: '', label: 'SELEZIONA MODALITÀ DI SVOLGIMENTO' },
++  { value: 'guided', label: 'CON FEEDBACK IMMEDIATO SUI BOX' },
++  { value: 'free', label: 'SENZA FEEDBACK IMMEDIATO (RISPOSTE LIBERE)' },
++] as const;
++const BOX_MODE_LABEL = BOX_MODE_OPTIONS[0].label;
+ 
+ async function imageData(file: File): Promise<string> {
+   const bitmap = await createImageBitmap(file);
+@@ -91,6 +97,15 @@ export default function EquationInput({
+   const [photoBusy, setPhotoBusy] = useState(false);
+   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+   const [notice, setNotice] = useState('');
++  const [FallbackMenu, setFallbackMenu] = useState<typeof import('./BoxModeMenuFallback').default | null>(null);
++  useEffect(() => {
++    if (window.CSS?.supports('appearance: base-select') && window.CSS.supports('selector(::picker(select))')) return;
++    let active = true;
++    // Nessun JS aggiuntivo per il picker personalizzabile. Il select resta funzionante anche durante il caricamento del fallback.
++    import('./BoxModeMenuFallback').then(({ default: Menu }) => { if (active) setFallbackMenu(() => Menu); })
++      .catch(() => { /* Connessione interrotta: resta disponibile il select nativo. */ });
++    return () => { active = false; };
++  }, []);
+ 
+   // Stato della proposta IA editabile (stile Lingue Facili)
+   const [explanation, setExplanation] = useState<string>(() => initialExplanation);
+@@ -953,46 +968,44 @@ export default function EquationInput({
+             CARICA UNA FOTO
+           </button>
+ 
+-          {/* Sezione MODALITÀ DI SVOLGIMENTO DEI BOX sotto CARICA UNA FOTO, stessa ampiezza e colore; spiegazione visibile solo dopo selezione */}
+-          <section
+-            className="clone-mode-box"
+-            data-testid="sezione-modalita-box"
+-            aria-labelledby="modalita-box-label"
+-            {...(boxModeSelection !== '' ? { 'aria-describedby': 'modalita-nota' } : {})}
+-          >
+-            <label id="modalita-box-label" htmlFor="modalita-svolgimento-select" className="clone-mode-box-label">
+-              MODALITÀ DI SVOLGIMENTO DEI BOX
+-            </label>
+-            <div className="clone-select-wrap">
+-              <select
+-                id="modalita-svolgimento-select"
+-                data-testid="select-modalita-box"
+-                className="clone-mode-select"
+-                value={boxModeSelection}
+-                disabled={busy}
+-                onChange={e => onBoxModeSelectionChange(e.target.value as '' | 'guided' | 'free')}
+-              >
+-                <option value="">SELEZIONA UNA MODALITÀ</option>
+-                <option value="guided">CON FEEDBACK IMMEDIATO SUI BOX</option>
+-                <option value="free">SENZA FEEDBACK IMMEDIATO (RISPOSTE LIBERE)</option>
+-              </select>
+-            </div>
+-            {boxModeSelection !== '' && (
+-              <p id="modalita-nota" data-testid="spiegazione-modalita-box" className="clone-mode-explanation">
+-                {boxModeSelection === 'free' ? (
+-                  <>
+-                    <strong>Svolgimento autonomo:</strong> l’app non mostra subito se il conto è giusto o sbagliato e
+-                    prosegue con i risultati che inserisci.
+-                  </>
+-                ) : (
+-                  <>
+-                    <strong>Svolgimento guidato:</strong> l’app controlla subito ogni box prima di passare al
+-                    successivo.
+-                  </>
+-                )}
+-              </p>
++          <div className="clone-mode-control" data-testid="sezione-modalita-box">
++            {FallbackMenu ? (
++              <FallbackMenu value={boxModeSelection} onChange={onBoxModeSelectionChange} disabled={busy} options={BOX_MODE_OPTIONS} />
++            ) : (
++              <>
++                <select
++                  id="modalita-svolgimento-select"
++                  data-testid="select-modalita-box"
++                  className="clone-mode-select"
++                  aria-label={BOX_MODE_LABEL}
++                  aria-describedby={boxModeSelection ? 'modalita-nota' : undefined}
++                  value={boxModeSelection}
++                  disabled={busy}
++                  onChange={e => onBoxModeSelectionChange(e.target.value as '' | 'guided' | 'free')}
++                >
++                  {BOX_MODE_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
++                </select>
++                <span className="clone-action-main" aria-hidden="true">
++                  <ChevronDown size={16} aria-hidden="true" /><span>{BOX_MODE_LABEL}</span>
++                </span>
++              </>
+             )}
+-          </section>
++          </div>
++          {boxModeSelection !== '' && (
++            <p id="modalita-nota" data-testid="spiegazione-modalita-box" className="clone-mode-explanation">
++              {boxModeSelection === 'free' ? (
++                <>
++                  <strong>Svolgimento autonomo:</strong> l’app non mostra subito se il conto è giusto o sbagliato e
++                  prosegue con i risultati che inserisci.
++                </>
++              ) : (
++                <>
++                  <strong>Svolgimento guidato:</strong> l’app controlla subito ogni box prima di passare al
++                  successivo.
++                </>
++              )}
++            </p>
++          )}
+ 
+           {/* Pulsante finale CONFERMA ESERCIZIO: stessa ampiezza degli altri tasti e colore leggermente più scuro */}
+           <button

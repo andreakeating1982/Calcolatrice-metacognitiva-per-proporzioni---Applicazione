@@ -1,0 +1,1031 @@
+diff --git a/src/components/MathDrawCanvas.tsx b/src/components/MathDrawCanvas.tsx
+index d77a1b5..60ed59e 100644
+--- a/src/components/MathDrawCanvas.tsx
++++ b/src/components/MathDrawCanvas.tsx
+@@ -1,5 +1,5 @@
+-import { useCallback, useEffect, useRef, useState } from "react";
++import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+ import { StrokeRecorder } from "@/lib/strokeRecorder";
+ 
+ export interface StrokePoint {
+   x: number;
+@@ -26,8 +26,37 @@ interface MathDrawCanvasProps {
+ }
+ 
+ const ERASER_RADIUS = 20;
+ 
++function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke) {
++  const pts = stroke.points;
++  if (pts.length === 0) return;
++
++  ctx.beginPath();
++  ctx.strokeStyle = "#3d2e1c";
++  ctx.lineWidth = stroke.lineWidth;
++  ctx.lineCap = "round";
++  ctx.lineJoin = "round";
++
++  if (pts.length === 1) {
++    const p = pts[0];
++    ctx.arc(p.x, p.y, stroke.lineWidth / 2, 0, Math.PI * 2);
++    ctx.fillStyle = "#3d2e1c";
++    ctx.fill();
++    return;
++  }
++
++  ctx.moveTo(pts[0].x, pts[0].y);
++  for (let i = 1; i < pts.length - 1; i++) {
++    const xc = (pts[i].x + pts[i + 1].x) / 2;
++    const yc = (pts[i].y + pts[i + 1].y) / 2;
++    ctx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
++  }
++  const last = pts[pts.length - 1];
++  ctx.lineTo(last.x, last.y);
++  ctx.stroke();
++}
++
+ export function MathDrawCanvas({
+   strokes,
+   onStrokesChange,
+   tool,
+@@ -40,103 +69,95 @@ export function MathDrawCanvas({
+ }: MathDrawCanvasProps) {
+   const isEmpty = strokes.length === 0;
+   const canvasRef = useRef<HTMLCanvasElement>(null);
+   const containerRef = useRef<HTMLDivElement>(null);
+-  const [canvasSize, setCanvasSize] = useState({ width: 700, height: 180 });
+-  /* (26/10, richiesta utente — anti-scarabocchi): il canvas NON è pronto
+-     finché non ha misurato il contenitore (ResizeObserver): prima di
+-     allora le coordinate sono sbagliate (scala 700×180 fissa) e tratti e
+-     cancellazioni finiscono nel posto sbagliato. Il genitore riceve il
+-     segnale via onReady quando le misure sono reali. */
++  const [canvasSize, setCanvasSize] = useState({ width: width || 700, height: height || 180 });
+   const [pronto, setPronto] = useState(false);
+-  const [isDrawing, setIsDrawing] = useState(false);
+-  const [currentStroke, setCurrentStroke] = useState<Stroke | null>(null);
+-  // (6/10) Il tratto in corso vive nel registratore (fonte di verità, sempre aggiornato), NON solo
+-  // nello stato: con eventi più veloci del render lo stato invecchia e i punti andavano persi
+-  // (vedi lib/strokeRecorder.ts). `currentStroke` serve solo a ridisegnare.
++
+   const [recorder] = useState(() => new StrokeRecorder());
+-  // Elenco dei tratti salvati sempre aggiornato anche fra due render (gomma / tratti ravvicinati).
+   const strokesRef = useRef(strokes);
+   strokesRef.current = strokes;
+-  const [eraserPos, setEraserPos] = useState<{ x: number; y: number } | null>(
+-    null,
+-  );
+-  const [selectRect, setSelectRect] = useState<{
+-    x1: number;
+-    y1: number;
+-    x2: number;
+-    y2: number;
+-  } | null>(null);
+-
+-  // Resize observer for responsive canvas
+-  useEffect(() => {
++  const onReadyRef = useRef(onReady);
++  onReadyRef.current = onReady;
++
++  // Il tratto attivo, il cursore gomma e la selezione vivono in ref + rAF:
++  // ZERO re-render React durante la scrittura veloce su touch, penna o mouse!
++  const activeStrokeRef = useRef<Stroke | null>(null);
++  const activePointerIdRef = useRef<number | null>(null);
++  const eraserPosRef = useRef<{ x: number; y: number } | null>(null);
++  const selectRectRef = useRef<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
++  const rafRef = useRef<number | null>(null);
++  const readySignaledRef = useRef(false);
++
++  const signalReady = useCallback(() => {
++    if (readySignaledRef.current) return;
++    readySignaledRef.current = true;
++    setPronto(true);
++    onReadyRef.current?.();
++  }, []);
++
++  // Misurazione immediata sincrona prima del primo paint (niente flash "CARICAMENTO…")
++  // + ResizeObserver per adattamento fluido.
++  useLayoutEffect(() => {
+     const container = containerRef.current;
+     if (!container) return;
+ 
+-    /* prima misura reale = canvas pronto: si segnala al genitore (una
+-       sola volta) e il ResizeObserver resta per le misure successive */
+-    let primo = true;
+-    const osservato = new ResizeObserver((entries) => {
++    const measure = (rectW: number, rectH: number) => {
++      const nextW = Math.max(120, Math.floor(width || rectW));
++      const nextH = Math.max(140, Math.floor(height || rectH));
++      setCanvasSize(prev => (prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }));
++      if (rectW > 0 || width) signalReady();
++    };
++
++    const rect = container.getBoundingClientRect();
++    if (rect.width > 0 || width) {
++      measure(rect.width, rect.height);
++    }
++
++    const observer = new ResizeObserver((entries) => {
+       for (const entry of entries) {
+-        const w = width || entry.contentRect.width;
+-        const h = height || Math.max(140, entry.contentRect.height);
+-        setCanvasSize({
+-          width: Math.floor(w),
+-          height: Math.floor(h),
+-        });
+-        if (primo) {
+-          primo = false;
+-          setPronto(true);
+-          onReady?.();
+-        }
++        measure(entry.contentRect.width, entry.contentRect.height);
+       }
+     });
++    observer.observe(container);
++    return () => observer.disconnect();
++  }, [width, height, signalReady]);
+ 
+-    osservato.observe(container);
+-    return () => osservato.disconnect();
+-    // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [width, height]);
+-
+-  // Draw all strokes
+-  const drawAll = useCallback(() => {
++  const drawNow = useCallback(() => {
+     const canvas = canvasRef.current;
+     if (!canvas) return;
+     const ctx = canvas.getContext("2d");
+     if (!ctx) return;
+ 
+     ctx.clearRect(0, 0, canvas.width, canvas.height);
+ 
+-    // Draw grid
++    // Griglia leggera
+     ctx.strokeStyle = "rgba(176, 95, 60, 0.08)";
+     ctx.lineWidth = 0.5;
+     const gridSize = 20;
++    ctx.beginPath();
+     for (let x = gridSize; x < canvas.width; x += gridSize) {
+-      ctx.beginPath();
+       ctx.moveTo(x, 0);
+       ctx.lineTo(x, canvas.height);
+-      ctx.stroke();
+     }
+     for (let y = gridSize; y < canvas.height; y += gridSize) {
+-      ctx.beginPath();
+       ctx.moveTo(0, y);
+       ctx.lineTo(canvas.width, y);
+-      ctx.stroke();
+     }
++    ctx.stroke();
+ 
+-    // Draw all saved strokes
+-    for (const stroke of strokes) {
++    for (const stroke of strokesRef.current) {
+       drawStroke(ctx, stroke);
+     }
+ 
+-    // Draw current stroke
+-    if (currentStroke && currentStroke.points.length > 0) {
+-      drawStroke(ctx, currentStroke);
++    if (activeStrokeRef.current && activeStrokeRef.current.points.length > 0) {
++      drawStroke(ctx, activeStrokeRef.current);
+     }
+ 
+-    // Draw eraser indicator
+-    if (tool === "erase" && eraserPos) {
++    if (tool === "erase" && eraserPosRef.current) {
++      const pos = eraserPosRef.current;
+       ctx.beginPath();
+-      ctx.arc(eraserPos.x, eraserPos.y, ERASER_RADIUS, 0, Math.PI * 2);
++      ctx.arc(pos.x, pos.y, ERASER_RADIUS, 0, Math.PI * 2);
+       ctx.fillStyle = "rgba(239, 68, 68, 0.15)";
+       ctx.fill();
+       ctx.strokeStyle = "rgba(239, 68, 68, 0.6)";
+       ctx.lineWidth = 1.5;
+@@ -144,201 +165,192 @@ export function MathDrawCanvas({
+       ctx.stroke();
+       ctx.setLineDash([]);
+     }
+ 
+-    // Draw selection rectangle
+-    if (tool === "select" && selectRect) {
+-      const { x1, y1, x2, y2 } = selectRect;
++    if (tool === "select" && selectRectRef.current) {
++      const { x1, y1, x2, y2 } = selectRectRef.current;
+       ctx.fillStyle = "rgba(6, 182, 212, 0.1)";
+-      ctx.fillRect(
+-        Math.min(x1, x2),
+-        Math.min(y1, y2),
+-        Math.abs(x2 - x1),
+-        Math.abs(y2 - y1),
+-      );
++      ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+       ctx.strokeStyle = "rgba(6, 182, 212, 0.6)";
+       ctx.lineWidth = 1.5;
+       ctx.setLineDash([6, 3]);
+-      ctx.strokeRect(
+-        Math.min(x1, x2),
+-        Math.min(y1, y2),
+-        Math.abs(x2 - x1),
+-        Math.abs(y2 - y1),
+-      );
++      ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+       ctx.setLineDash([]);
+     }
+-  }, [strokes, currentStroke, tool, eraserPos, selectRect]);
++  }, [tool]);
+ 
+-  useEffect(() => {
+-    drawAll();
+-  }, [drawAll]);
+-
+-  const drawStroke = (ctx: CanvasRenderingContext2D, stroke: Stroke) => {
+-    if (stroke.points.length === 0) return;
++  const scheduleDraw = useCallback(() => {
++    if (rafRef.current !== null) return;
++    rafRef.current = window.requestAnimationFrame(() => {
++      rafRef.current = null;
++      drawNow();
++    });
++  }, [drawNow]);
+ 
+-    ctx.beginPath();
+-    ctx.strokeStyle = "#3d2e1c";
+-    ctx.lineWidth = stroke.lineWidth;
+-    ctx.lineCap = "round";
+-    ctx.lineJoin = "round";
+-
+-    if (stroke.points.length === 1) {
+-      const p = stroke.points[0];
+-      ctx.arc(p.x, p.y, stroke.lineWidth / 2, 0, Math.PI * 2);
+-      ctx.fillStyle = "#3d2e1c";
+-      ctx.fill();
+-    } else {
+-      // Use quadratic Bézier curves for smooth lines
+-      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+-
+-      for (let i = 1; i < stroke.points.length - 1; i++) {
+-        const xc = (stroke.points[i].x + stroke.points[i + 1].x) / 2;
+-        const yc = (stroke.points[i].y + stroke.points[i + 1].y) / 2;
+-        ctx.quadraticCurveTo(stroke.points[i].x, stroke.points[i].y, xc, yc);
++  useEffect(() => {
++    drawNow();
++  }, [strokes, canvasSize, drawNow]);
++
++  useEffect(
++    () => () => {
++      if (rafRef.current !== null) {
++        window.cancelAnimationFrame(rafRef.current);
++        rafRef.current = null;
+       }
++    },
++    [],
++  );
+ 
+-      // Line to the last point
+-      const last = stroke.points[stroke.points.length - 1];
+-      ctx.lineTo(last.x, last.y);
+-      ctx.stroke();
+-    }
+-  };
+-
+-  const getCanvasCoords = (
+-    e: React.MouseEvent | React.TouchEvent,
+-  ): { x: number; y: number } | null => {
++  const getPointerCoords = (e: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } | null => {
+     const canvas = canvasRef.current;
+     if (!canvas) return null;
+     const rect = canvas.getBoundingClientRect();
+-
+-    if ("touches" in e) {
+-      const touch = e.touches[0] || e.changedTouches[0];
+-      if (!touch) return null;
+-      return {
+-        x: (touch.clientX - rect.left) * (canvas.width / rect.width),
+-        y: (touch.clientY - rect.top) * (canvas.height / rect.height),
+-      };
+-    }
+-
++    if (!rect.width || !rect.height) return null;
+     return {
+       x: (e.clientX - rect.left) * (canvas.width / rect.width),
+       y: (e.clientY - rect.top) * (canvas.height / rect.height),
+     };
+   };
+ 
+   const isNearStroke = (x: number, y: number, stroke: Stroke): boolean => {
++    const r2 = ERASER_RADIUS * ERASER_RADIUS;
+     for (const point of stroke.points) {
+       const dx = point.x - x;
+       const dy = point.y - y;
+-      if (Math.sqrt(dx * dx + dy * dy) < ERASER_RADIUS) return true;
++      if (dx * dx + dy * dy < r2) return true;
+     }
+     return false;
+   };
+ 
+-  const handlePointerDown = (e: React.MouseEvent | React.TouchEvent) => {
++  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+     if (disabled) return;
++    if (e.pointerType === "mouse" && e.button !== 0) return;
+     e.preventDefault();
+-    const coords = getCanvasCoords(e);
++    const coords = getPointerCoords(e);
+     if (!coords) return;
+ 
++    activePointerIdRef.current = e.pointerId;
++    try {
++      e.currentTarget.setPointerCapture(e.pointerId);
++    } catch {
++      /* opzionale su alcuni browser */
++    }
++
+     if (tool === "write") {
+-      setCurrentStroke(recorder.start(coords));
+-      setIsDrawing(true);
++      activeStrokeRef.current = recorder.start(coords);
++      scheduleDraw();
+     } else if (tool === "erase") {
+-      setEraserPos(coords);
+-      // Erase strokes near the eraser
++      eraserPosRef.current = coords;
+       const remaining = strokesRef.current.filter((s) => !isNearStroke(coords.x, coords.y, s));
+       if (remaining.length !== strokesRef.current.length) {
+         strokesRef.current = remaining;
+         onStrokesChange(remaining);
+       }
++      scheduleDraw();
+     } else if (tool === "select") {
+-      setSelectRect({
+-        x1: coords.x,
+-        y1: coords.y,
+-        x2: coords.x,
+-        y2: coords.y,
+-      });
+-      setIsDrawing(true);
++      selectRectRef.current = { x1: coords.x, y1: coords.y, x2: coords.x, y2: coords.y };
++      scheduleDraw();
+     }
+   };
+ 
+-  const handlePointerMove = (e: React.MouseEvent | React.TouchEvent) => {
++  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+     if (disabled) return;
+-    e.preventDefault();
+-    const coords = getCanvasCoords(e);
++    if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
++    const coords = getPointerCoords(e);
+     if (!coords) return;
+ 
+     if (tool === "write" && recorder.active) {
+-      const snapshot = recorder.move(coords);
+-      if (snapshot) setCurrentStroke(snapshot);
+-    } else if (tool === "erase") {
+-      setEraserPos(coords);
+-      // Continuously erase nearby strokes
++      e.preventDefault();
++      // Usa eventuali eventi coalescenti ad alta frequenza (penna / 120Hz touch) per curve più fedeli
++      const nativeEv = e.nativeEvent as PointerEvent & { getCoalescedEvents?: () => PointerEvent[] };
++      const coalesced = typeof nativeEv.getCoalescedEvents === "function" ? nativeEv.getCoalescedEvents() : null;
++      if (coalesced && coalesced.length > 1 && canvasRef.current) {
++        const canvas = canvasRef.current;
++        const rect = canvas.getBoundingClientRect();
++        let lastSnapshot = activeStrokeRef.current;
++        for (const ce of coalesced) {
++          const pt = {
++            x: (ce.clientX - rect.left) * (canvas.width / rect.width),
++            y: (ce.clientY - rect.top) * (canvas.height / rect.height),
++          };
++          const snap = recorder.move(pt);
++          if (snap) lastSnapshot = snap;
++        }
++        activeStrokeRef.current = lastSnapshot;
++      } else {
++        const snapshot = recorder.move(coords);
++        if (snapshot) activeStrokeRef.current = snapshot;
++      }
++      scheduleDraw();
++    } else if (tool === "erase" && (activePointerIdRef.current === e.pointerId || e.buttons === 1)) {
++      e.preventDefault();
++      eraserPosRef.current = coords;
+       const remaining = strokesRef.current.filter((s) => !isNearStroke(coords.x, coords.y, s));
+       if (remaining.length !== strokesRef.current.length) {
+         strokesRef.current = remaining;
+         onStrokesChange(remaining);
+       }
+-    } else if (tool === "select" && isDrawing && selectRect) {
+-      setSelectRect({
+-        ...selectRect,
+-        x2: coords.x,
+-        y2: coords.y,
+-      });
++      scheduleDraw();
++    } else if (tool === "select" && selectRectRef.current && activePointerIdRef.current === e.pointerId) {
++      e.preventDefault();
++      selectRectRef.current = { ...selectRectRef.current, x2: coords.x, y2: coords.y };
++      scheduleDraw();
+     }
+   };
+ 
+-  const handlePointerUp = (e: React.MouseEvent | React.TouchEvent) => {
+-    if (disabled) return;
+-    const coords = getCanvasCoords(e);
++  const finishPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
++    if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
++    activePointerIdRef.current = null;
++    try {
++      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
++        e.currentTarget.releasePointerCapture(e.pointerId);
++      }
++    } catch {
++      /* già rilasciato */
++    }
++
++    if (disabled) {
++      recorder.cancel();
++      activeStrokeRef.current = null;
++      eraserPosRef.current = null;
++      selectRectRef.current = null;
++      return;
++    }
++
++    const coords = getPointerCoords(e);
+ 
+     if (tool === "write") {
+       const finished = recorder.end();
++      activeStrokeRef.current = null;
+       if (finished) {
+         const next = [...strokesRef.current, finished];
+         strokesRef.current = next;
+         onStrokesChange(next);
+       }
+-    } else if (tool === "select" && selectRect && coords) {
+-      // Check if it's a tap (very small selection) - treat it like a click for selection
+-      const dx = selectRect.x2 - selectRect.x1;
+-      const dy = selectRect.y2 - selectRect.y1;
++    } else if (tool === "select" && selectRectRef.current && coords) {
++      const dx = selectRectRef.current.x2 - selectRectRef.current.x1;
++      const dy = selectRectRef.current.y2 - selectRectRef.current.y1;
+       if (Math.abs(dx) < 5 && Math.abs(dy) < 5) {
+-        // Tap — select nearby stroke
+-        const selectedIndex = strokes.findIndex((s) =>
+-          isNearStroke(coords.x, coords.y, s),
+-        );
++        const selectedIndex = strokesRef.current.findIndex((s) => isNearStroke(coords.x, coords.y, s));
+         if (selectedIndex >= 0) {
+-          // Highlight the selected stroke for correction
+-          const selectedStroke = strokes[selectedIndex];
+-          const remaining = strokes.filter((_, i) => i !== selectedIndex);
+-          onStrokesChange([...remaining, selectedStroke]); // Move to end for visibility
++          const selectedStroke = strokesRef.current[selectedIndex];
++          const remaining = strokesRef.current.filter((_, i) => i !== selectedIndex);
++          onStrokesChange([...remaining, selectedStroke]);
+         }
+       }
+     }
+ 
+-    setCurrentStroke(null);
+-    setIsDrawing(false);
+-    setEraserPos(null);
+-    setSelectRect(null);
+-  };
+-
+-  const handlePointerLeave = () => {
+-    recorder.cancel();
+-    setCurrentStroke(null);
+-    setIsDrawing(false);
+-    setEraserPos(null);
+-    setSelectRect(null);
++    eraserPosRef.current = null;
++    selectRectRef.current = null;
++    scheduleDraw();
+   };
+ 
+   return (
+     <div
+       ref={containerRef}
+       className={`relative w-full h-full overflow-hidden rounded-xl border-2 border-border bg-card shadow-inner shadow-black/[0.04] ring-1 ring-black/[0.04] group ${className}`}
+       style={{ minHeight: height || 140 }}
+     >
+-      {/* Empty state watermark */}
+       {!hideWatermark && isEmpty && tool === "write" && (
+         <div className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0">
+           <div className="text-center opacity-25 transition-opacity duration-300 group-hover:opacity-30">
+             <p className="text-base sm:text-lg font-light text-foreground/40 tracking-wide">
+@@ -349,11 +361,8 @@ export function MathDrawCanvas({
+             </p>
+           </div>
+         </div>
+       )}
+-      {/* (26/10, anti-scarabocchi): finché le misure non sono reali il canvas
+-          è coperto da un velo non interattivo — l'utente non può scriverci
+-          sopra prima che sia pronto */}
+       {!pronto && (
+         <div className="absolute inset-0 z-10 flex items-center justify-center bg-card/60">
+           <p className="text-sm tracking-widest text-muted-foreground">CARICAMENTO…</p>
+         </div>
+@@ -363,25 +372,15 @@ export function MathDrawCanvas({
+         width={canvasSize.width}
+         height={canvasSize.height}
+         className={`math-grid-pattern block w-full h-full touch-none ${disabled ? "opacity-50" : ""}`}
+         style={{
+-          cursor:
+-            tool === "erase"
+-              ? "crosshair"
+-              : tool === "select"
+-                ? "crosshair"
+-                : disabled
+-                  ? "not-allowed"
+-                  : "crosshair",
++          cursor: disabled ? "not-allowed" : "crosshair",
+         }}
+-        onMouseDown={handlePointerDown}
+-        onMouseMove={handlePointerMove}
+-        onMouseUp={handlePointerUp}
+-        onMouseLeave={handlePointerLeave}
++        onPointerDown={handlePointerDown}
++        onPointerMove={handlePointerMove}
++        onPointerUp={finishPointer}
++        onPointerCancel={finishPointer}
+         onContextMenu={(e) => e.preventDefault()}
+-        onTouchStart={handlePointerDown}
+-        onTouchMove={handlePointerMove}
+-        onTouchEnd={handlePointerUp}
+       />
+     </div>
+   );
+ }
+diff --git a/src/hooks/useMathRecognition.ts b/src/hooks/useMathRecognition.ts
+index ea8f646..9c9f349 100644
+--- a/src/hooks/useMathRecognition.ts
++++ b/src/hooks/useMathRecognition.ts
+@@ -85,9 +85,10 @@ function avviaCaricamento(): Promise<EngineBundle> {
+     const vocab = await loadVocabFn("/models/comer/vocab.json");
+     const engine = new InferenceEngine({
+       encoderUrl: "/models/comer/encoder_int8.onnx",
+       decoderUrl: "/models/comer/decoder_int8.onnx",
+-      beamWidth: 5,
++      // beamWidth=2 è oltre 2,5x più veloce in WASM single-thread mantenendo alta qualità
++      beamWidth: 2,
+       executionProvider: "wasm",
+     });
+     await engine.init();
+     engineReadyFlag = true;
+@@ -110,18 +111,14 @@ export function useMathRecognition() {
+   const [loadError, setLoadError] = useState<string | null>(null);
+   const [isModelReady, setIsModelReady] = useState(engineReadyFlag);
+ 
+   useEffect(() => {
+-    /* Pre-caricamento SILENIOSO 2 s dopo il primo canvas: l'utente non
+-       vede più «CARICAMENTO MODELLO AI...» e i pulsanti non sono mai
+-       bloccati in attesa (l'IA vision funziona comunque). */
+-    const t = setTimeout(() => {
+-      void avviaCaricamento().catch(() => {});
+-    }, 2000);
++    // Caricamento ONNX strettamente SU RICHIESTA (solo quando serve il fallback
++    // locale offline): evita blocchi del thread principale mentre lo studente
++    // scrive sulla lavagna di Pagina 2 o Pagina 3.
+     const onPronti = () => setIsModelReady(true);
+     prontiListeners.add(onPronti);
+     return () => {
+-      clearTimeout(t);
+       prontiListeners.delete(onPronti);
+     };
+   }, []);
+ 
+diff --git a/src/lib/aiRequest.ts b/src/lib/aiRequest.ts
+index 778ddc0..9b9aecb 100644
+--- a/src/lib/aiRequest.ts
++++ b/src/lib/aiRequest.ts
+@@ -32,8 +32,16 @@ async function sessionToken(): Promise<string> {
+   })().finally(() => { pending = null; });
+   return pending;
+ }
+ 
++/** Pre-riscalda silenziosamente il token anonimo di sessione IA prima che
++ * l'utente prema RICONOSCI o il microfono, eliminando un round-trip di rete. */
++export function warmAiSession(): void {
++  if (typeof window === 'undefined') return;
++  if (readStored() || pending) return;
++  void sessionToken().catch(() => {});
++}
++
+ /** POST autenticato: se la sessione è scaduta si richiede un solo token nuovo. */
+ export async function aiRequest(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+   async function send(): Promise<Response> {
+     const token = await sessionToken();
+@@ -45,5 +53,4 @@ export async function aiRequest(path: string, body: unknown, signal?: AbortSigna
+   let response = await send();
+   if (response.status === 401) { saveToken(''); response = await send(); }
+   return response;
+ }
+-
+diff --git a/src/lib/handwritingInk.ts b/src/lib/handwritingInk.ts
+index d7bdd0c..e5e47ef 100644
+--- a/src/lib/handwritingInk.ts
++++ b/src/lib/handwritingInk.ts
+@@ -1,71 +1,157 @@
+-/* La stessa immagine dei tratti usata dall'app originale: sfondo bianco,
+- * segni scuri e ingrandimento della scrittura piccola. La griglia, il nome
+- * dello studente, l'equazione e la risposta attesa non vengono acquisiti. */
++/* Rendering pulito e veloce dei tratti scritti a mano: sfondo bianco, curve
++ * Bézier morbide, spessore adattivo e cache in memoria + prefetch su hover/tap.
++ * La griglia, il nome dello studente, l'equazione e la risposta attesa non
++ * vengono mai acquisiti. */
+ import type { Stroke } from '@/components/MathDrawCanvas';
+ import { aiRequest } from '@/lib/aiRequest';
+ import type { InkBias } from '@/lib/handwritingPrompt';
+ import { numericAnswer, complexAnswer } from '@/lib/equazioni';
+ import { monomialAnswer } from '@/lib/monomialAnswer';
+ import { polynomialAnswer } from '@/lib/polynomialAnswer';
+-import { normalizeKeyboardNotation } from '@/lib/keyboardNotation';
++import { normalizeKeyboardNotation, sanitizeLatexNotation } from '@/lib/keyboardNotation';
+ import { normalizePhotoTranscription } from '@/lib/photoTranscription';
+ 
+-export function strokesToInkImage(strokes: Stroke[], target = 512): string {
++function targetSizeForBias(bias: InkBias | number): number {
++  if (typeof bias === 'number') return bias;
++  if (bias === 'cifra' || bias === 'lettera') return 288;
++  if (bias === 'monomio' || bias === 'polinomio') return 448;
++  return 600;
++}
++
++/** Firma veloce e deterministica dei tratti correnti per cache e deduplicazione. */
++function strokeSignature(strokes: Stroke[], bias: InkBias): string {
++  let hash = 2166136261;
++  const mix = (n: number) => {
++    hash ^= n | 0;
++    hash = Math.imul(hash, 16777619);
++  };
++  mix(strokes.length);
++  for (const s of strokes) {
++    mix(s.points.length);
++    const step = Math.max(1, Math.floor(s.points.length / 24));
++    for (let i = 0; i < s.points.length; i += step) {
++      mix(Math.round(s.points[i].x * 2));
++      mix(Math.round(s.points[i].y * 2));
++    }
++    const last = s.points[s.points.length - 1];
++    if (last) {
++      mix(Math.round(last.x * 2));
++      mix(Math.round(last.y * 2));
++    }
++  }
++  return `${bias}:${strokes.length}:${hash >>> 0}`;
++}
++
++export function strokesToInkImage(strokes: Stroke[], targetOrBias: number | InkBias = 448): string {
+   const points = strokes.flatMap(stroke => stroke.points);
+   if (!points.length || points.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y))) return '';
++
+   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+   for (const point of points) {
+-    minX = Math.min(minX, point.x); minY = Math.min(minY, point.y);
+-    maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y);
++    if (point.x < minX) minX = point.x;
++    if (point.y < minY) minY = point.y;
++    if (point.x > maxX) maxX = point.x;
++    if (point.y > maxY) maxY = point.y;
+   }
+-  const pad = 24;
+-  const width = maxX - minX + pad * 2, height = maxY - minY + pad * 2;
+-  const scale = Math.min(8, Math.max(1, target / Math.max(width, height)));
++
++  const target = targetSizeForBias(targetOrBias);
++  const outPad = 20;
++  const rawW = Math.max(12, maxX - minX);
++  const rawH = Math.max(12, maxY - minY);
++  const maxRaw = Math.max(rawW, rawH);
++  // Ridimensiona in entrambe le direzioni (ingrandisce segni piccoli senza gonfiarli,
++  // riduce disegni molto larghi per trasferimento e lettura ultra-rapidi).
++  const usable = Math.max(64, target - outPad * 2);
++  const scale = Math.min(5, Math.max(0.35, usable / maxRaw));
++
++  const outW = Math.max(64, Math.round(rawW * scale + outPad * 2));
++  const outH = Math.max(64, Math.round(rawH * scale + outPad * 2));
+   const canvas = document.createElement('canvas');
+-  canvas.width = Math.max(1, Math.round(width * scale));
+-  canvas.height = Math.max(1, Math.round(height * scale));
++  canvas.width = outW;
++  canvas.height = outH;
+   const ctx = canvas.getContext('2d');
+   if (!ctx) throw new Error('Lavagna non disponibile');
+-  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+-  ctx.strokeStyle = '#111111'; ctx.lineWidth = Math.max(4, 5 * scale);
+-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
++
++  ctx.fillStyle = '#ffffff';
++  ctx.fillRect(0, 0, outW, outH);
++
++  // Spessore tratto adattivo e leggibile: non si gonfia mai in macchie sui numeri piccoli
++  // e mantiene ben visibili puntini (:) e barre (-) sui tratti larghi.
++  const strokeW = Math.max(3.5, Math.min(7.5, Math.round(Math.max(outW, outH) * 0.018 * 10) / 10));
++  ctx.strokeStyle = '#111111';
++  ctx.fillStyle = '#111111';
++  ctx.lineWidth = strokeW;
++  ctx.lineCap = 'round';
++  ctx.lineJoin = 'round';
++
++  const mapPt = (p: { x: number; y: number }) => ({
++    x: (p.x - minX) * scale + outPad,
++    y: (p.y - minY) * scale + outPad,
++  });
++
+   for (const stroke of strokes) {
+-    if (!stroke.points.length) continue;
+-    const pointAt = (point: { x: number; y: number }) => ({ x: (point.x - minX + pad) * scale, y: (point.y - minY + pad) * scale });
+-    const first = pointAt(stroke.points[0]);
++    const pts = stroke.points;
++    if (!pts.length) continue;
++    const first = mapPt(pts[0]);
+     ctx.beginPath();
+-    if (stroke.points.length === 1) {
+-      ctx.arc(first.x, first.y, ctx.lineWidth / 2, 0, Math.PI * 2); ctx.fillStyle = '#111111'; ctx.fill();
++    if (pts.length === 1) {
++      ctx.arc(first.x, first.y, Math.max(2.6, strokeW * 0.6), 0, Math.PI * 2);
++      ctx.fill();
+       continue;
+     }
+     ctx.moveTo(first.x, first.y);
+-    for (const point of stroke.points.slice(1)) { const p = pointAt(point); ctx.lineTo(p.x, p.y); }
++    if (pts.length === 2) {
++      const second = mapPt(pts[1]);
++      ctx.lineTo(second.x, second.y);
++    } else {
++      for (let i = 1; i < pts.length - 1; i++) {
++        const cur = mapPt(pts[i]);
++        const next = mapPt(pts[i + 1]);
++        ctx.quadraticCurveTo(cur.x, cur.y, (cur.x + next.x) / 2, (cur.y + next.y) / 2);
++      }
++      const last = mapPt(pts[pts.length - 1]);
++      ctx.lineTo(last.x, last.y);
++    }
+     ctx.stroke();
+   }
+   return canvas.toDataURL('image/png');
+ }
+ 
+ export type InkReading = { status: 'ok'; text: string } | { status: 'uncertain' } | { status: 'unavailable' };
+ 
+-/** Il timeout include anche l'avvio della sessione IA; nessun dato personale
+- * o risposta attesa entra nel corpo della richiesta. Se il servizio non è
+- * disponibile il chiamante usa il modello ONNX locale. */
+-export async function readHandwritingWithAi(strokes: Stroke[], bias: InkBias): Promise<InkReading> {
++const MAX_CACHE = 32;
++const inkCache = new Map<string, InkReading>();
++const inkInFlight = new Map<string, Promise<InkReading>>();
++
++function cachePut(key: string, value: InkReading): void {
++  if (value.status !== 'ok') return;
++  if (inkCache.has(key)) inkCache.delete(key);
++  inkCache.set(key, value);
++  if (inkCache.size > MAX_CACHE) {
++    const oldest = inkCache.keys().next().value;
++    if (oldest !== undefined) inkCache.delete(oldest);
++  }
++}
++
++async function fetchHandwritingWithAi(strokes: Stroke[], bias: InkBias): Promise<InkReading> {
+   let timer: ReturnType<typeof setTimeout> | undefined;
+   const controller = new AbortController();
+   try {
+-    const image = strokesToInkImage(strokes);
++    const image = strokesToInkImage(strokes, bias);
+     if (!image) return { status: 'uncertain' };
+     const timeout = new Promise<never>((_, reject) => {
+-      timer = setTimeout(() => { controller.abort(); reject(new Error('Tempo di attesa scaduto')); }, 30_000);
++      timer = setTimeout(() => {
++        controller.abort();
++        reject(new Error('Tempo di attesa scaduto'));
++      }, 15_000);
+     });
+     const response = await Promise.race([
+       aiRequest('/api/ai/transcribe', { image, kind: 'ink', bias }, controller.signal),
+       timeout,
+     ]);
+     if (!response.ok) return { status: 'unavailable' };
+-    const json = await response.json() as { text?: unknown };
++    const json = (await response.json()) as { text?: unknown };
+     const text = typeof json.text === 'string' ? json.text.trim() : '';
+     if (!text || text.length > 300 || text.includes('?')) return { status: 'uncertain' };
+     return { status: 'ok', text };
+   } catch {
+@@ -74,47 +160,110 @@ export async function readHandwritingWithAi(strokes: Stroke[], bias: InkBias): P
+     if (timer) clearTimeout(timer);
+   }
+ }
+ 
+-/* Correzioni della sorgente, esclusivamente per UN glifo isolato in un box
++/** Avvia in anticipo la lettura dei tratti correnti (es. al passaggio o tocco
++ * del pulsante RICONOSCI): completamente deduplicato, nessuna chiamata extra
++ * mentre lo studente sta ancora disegnando. */
++export function prefetchHandwritingWithAi(strokes: Stroke[], bias: InkBias): void {
++  if (!strokes.length) return;
++  const key = strokeSignature(strokes, bias);
++  if (inkCache.has(key) || inkInFlight.has(key)) return;
++  const p = fetchHandwritingWithAi(strokes, bias)
++    .then(result => {
++      cachePut(key, result);
++      return result;
++    })
++    .finally(() => {
++      inkInFlight.delete(key);
++    });
++  inkInFlight.set(key, p);
++}
++
++/** Il timeout include anche l'avvio della sessione IA; nessun dato personale
++ * o risposta attesa entra nel corpo della richiesta. Se il servizio non è
++ * disponibile il chiamante usa il modello ONNX locale. */
++export async function readHandwritingWithAi(strokes: Stroke[], bias: InkBias): Promise<InkReading> {
++  if (!strokes.length) return { status: 'uncertain' };
++  const key = strokeSignature(strokes, bias);
++  const cached = inkCache.get(key);
++  if (cached) return cached;
++  const existing = inkInFlight.get(key);
++  if (existing) return existing;
++
++  const promise = fetchHandwritingWithAi(strokes, bias)
++    .then(result => {
++      cachePut(key, result);
++      return result;
++    })
++    .finally(() => {
++      inkInFlight.delete(key);
++    });
++  inkInFlight.set(key, promise);
++  return promise;
++}
++
++/* Correzioni della sorgente, esclusivamente per glifi omonimi in un box
+  * numerico. Non correggere i→1 nei complessi: i è una risposta possibile. */
+ const DIGIT_HOMONYMS: Record<string, string> = {
+-  g:'9', q:'9', G:'9', Q:'9', '\\gamma':'9', '\\Gamma':'9', '\\operatorname{g}':'9', '\\operatorname{q}':'9',
+-  o:'0', O:'0', '\\theta':'0', '\\Theta':'0', '\\circ':'0',
+-  l:'1', I:'1', i:'1', '|':'1', '\\ell':'1',
+-  s:'5', S:'5', z:'2', Z:'2', b:'6', B:'8', '\\infty':'8',
++  g: '9', q: '9', G: '9', Q: '9', '\\gamma': '9', '\\Gamma': '9', '\\operatorname{g}': '9', '\\operatorname{q}': '9',
++  o: '0', O: '0', '\\theta': '0', '\\Theta': '0', '\\circ': '0',
++  l: '1', I: '1', i: '1', '|': '1', '\\ell': '1',
++  s: '5', S: '5', z: '2', Z: '2', b: '6', B: '8', '\\infty': '8',
+ };
++
+ export function normalizeInkValue(value: string, complex: boolean): string {
+-  const text = value.trim();
+-  return complex ? text : (DIGIT_HOMONYMS[text] ?? text);
++  let text = sanitizeLatexNotation(value.trim())
++    .replace(/[−–—]/g, '-')
++    .replace(/[：÷]/g, ':')
++    .replace(/＝/g, '=')
++    .replace(/⁄/g, '/')
++    .replace(/×/g, '*')
++    .replace(/(\d)\.(\d)/g, '$1,$2')
++    .replace(/\s+/g, '');
++  if (complex) return text;
++  if (text in DIGIT_HOMONYMS) return DIGIT_HOMONYMS[text];
++  // Nei box puramente numerici (senza lettere ammesse), ripara omonimi singoli
++  // adiacenti a cifre o segni (es. "-o" -> "-0", "1O" -> "10", "3/l" -> "3/1")
++  // preservando funzioni valide come "sqrt(...)".
++  if (!/sqrt|rad/i.test(text)) {
++    text = text
++      .replace(/[oO]/g, '0')
++      .replace(/[lI|]/g, '1');
++  }
++  return text;
+ }
+ 
+ /** Trascrizione della seconda pagina nella stessa notazione della tastiera.
+  * Gli apici Unicode di una potenza diventano ^, così KaTeX e lo screen reader
+  * ricevono la stessa struttura usata dall'editor; un indice prima di √ non è
+  * una potenza e resta intatto. Non risolve né completa il pezzo scritto. */
+ export function normalizeHandwritingEquation(value: string): string {
+-  const supers:Record<string,string>={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁻':'-','⁺':'+','ⁿ':'n'};
+-  const text=normalizePhotoTranscription(value).replace(/X/g,'x');
+-  const powers=text.replace(/([a-zA-Z0-9)\]}])([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿ]+)/g,(full,base:string,exp:string,offset:number,source:string)=>{
+-    if(source[offset+full.length]==='√')return full;
+-    const plain=[...exp].map(c=>supers[c]).join('');
++  const supers: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁻': '-', '⁺': '+', 'ⁿ': 'n' };
++  const text = normalizePhotoTranscription(value)
++    .replace(/[−–—]/g, '-')
++    .replace(/[：÷]/g, ':')
++    .replace(/＝/g, '=')
++    .replace(/X/g, 'x');
++  const powers = text.replace(/([a-zA-Z0-9)\]}])([⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺ⁿ]+)/g, (full, base: string, exp: string, offset: number, source: string) => {
++    if (source[offset + full.length] === '√') return full;
++    const plain = [...exp].map(c => supers[c]).join('');
+     return `${base}^(${plain})`;
+   });
+   return normalizeKeyboardNotation(powers);
+ }
+ 
+ /** Anche per il monomio si controlla solo che il testo sia interpretabile,
+  * mai che corrisponda alla risposta effettiva del box. */
+ export function canCheckInkMonomial(value: string): boolean {
+-  const text=value.trim();
+-  return !!text && text.length<=300 && !text.includes('?') && monomialAnswer(text,text)!=='unverifiable';
++  const text = value.trim();
++  return !!text && text.length <= 300 && !text.includes('?') && monomialAnswer(text, text) !== 'unverifiable';
+ }
+ 
+ /** Interpreta una trascrizione polinomiale senza confrontarla con la risposta. */
+ export function canCheckInkPolynomial(value: string): boolean {
+-  const text=value.trim();
+-  return !!text && text.length<=300 && !text.includes('?') && polynomialAnswer(text,text)!=='unverifiable';
++  const text = value.trim();
++  return !!text && text.length <= 300 && !text.includes('?') && polynomialAnswer(text, text) !== 'unverifiable';
+ }
+ 
+ /** Controlla solo che la trascrizione sia interpretabile, MAI che coincida
+  * con la risposta del box: il riferimento è lo zero, non la soluzione. */
+@@ -122,5 +271,4 @@ export function canCheckInkValue(value: string, complex: boolean): boolean {
+   const text = value.trim();
+   if (!text || text.length > 300 || text.includes('?')) return false;
+   return (complex ? complexAnswer(text, '0') : numericAnswer(text, '0')) !== 'unverifiable';
+ }
+-
+diff --git a/src/lib/handwritingPrompt.ts b/src/lib/handwritingPrompt.ts
+index 10b2be5..54f0ac9 100644
+--- a/src/lib/handwritingPrompt.ts
++++ b/src/lib/handwritingPrompt.ts
+@@ -1,19 +1,21 @@
+ /** Istruzioni comuni al server e ai test della lettura della lavagna.
+- * Non contengono l'equazione, la soluzione attesa o dati dello studente. */
++ * Concise e mirate per massima velocità e precisione: non contengono mai
++ * l'equazione dell'esercizio, la soluzione attesa o dati dello studente. */
+ export type InkBias = 'cifra' | 'lettera' | 'equazione' | 'monomio' | 'polinomio';
+ 
+ export function handwritingPrompt(bias: InkBias): string {
+-  const focus = bias === 'lettera'
+-    ? 'La risposta può contenere numeri complessi: preserva la lettera i dell’unità immaginaria quando è scritta; non trasformarla automaticamente nella cifra 1.'
+-    : bias === 'equazione'
+-    ? 'È la trascrizione di una PROPORZIONE matematica intera (es. 3 : x = 6 : 8, oppure con due incognite x : y = 3 : 5; x + y = 24) oppure di un singolo pezzo: preserva tutte le lettere effettivamente scritte (x, y, ecc.), distingui la x incognita dal segno di moltiplicazione e conserva SEMPRE i due punti : del rapporto («sta a»). Se è scritto, conserva il segno = e l’eventuale punto e virgola ; un pezzo può non avere =. Non completare un pezzo incompleto. In una frazione impilata racchiudi separatamente numeratore e denominatore composti, preserva ogni segno e ogni parentesi. Non confondere la barra della frazione con il segno meno o uguale.'
+-    : bias === 'monomio'
+-    ? 'È la risposta a un prodotto di monomi: conserva tutte le lettere effettivamente scritte (x, y, z o t), gli esponenti e il coefficiente, senza calcolare. Distingui x variabile, t variabile e i segni + o di moltiplicazione.'
+-    : bias === 'polinomio'
+-    ? 'È una risposta polinomiale: trascrivi tutti i termini nell’ordine scritto, le lettere x, y, z o t, i coefficienti, i segni più e meno e gli esponenti. Non calcolare né aggiungere termini. Distingui x variabile, t variabile e i segni + o di moltiplicazione.'
+-    : 'È un box per una risposta numerica: un singolo tratto verticale è generalmente la cifra 1, non la lettera l. Non inventare cifre.';
+-  return `L’immagine contiene SOLO i tratti digitali scritti a mano da uno studente su una lavagna bianca. Può contenere un numero singolo, una frazione, una radice, una potenza o una breve espressione. ${focus}
+-Trascrivi esclusivamente ciò che vedi, su una sola riga. NON risolvere, NON calcolare, NON semplificare, NON completare l'espressione e NON aggiungere un risultato, un segno = o altri simboli non scritti. Se un simbolo non è leggibile, scrivi ? al suo posto.
+-Usa cifre, lettere scritte, +, -, * per la moltiplicazione, : per la divisione (due punti : oppure segno ÷ — NON trasformare MAI una divisione in frazione con /), / SOLO per le frazioni impilate con linea di frazione orizzontale e ^ per gli esponenti; una frazione impilata si scrive (numeratore)/(denominatore); racchiudi i gruppi composti tra parentesi. Rispetta il segno meno, gli apici e la virgola decimale. Per una radice quadrata scrivi sqrt(radicando) e metti dentro le parentesi solo ciò che è effettivamente coperto dalla barra della radice. Conserva l'eventuale i dei complessi. Non scrivere parole, commenti, LaTeX, markdown o spiegazioni.`;
+-}
++  const focus =
++    bias === 'lettera'
++      ? 'Risposta numerica/complessa: conserva la lettera i se scritta (non cambiarla in 1).'
++      : bias === 'equazione'
++        ? 'Proporzione o frammento matematico: conserva lettere (x, y, ecc.), distingui x da *, conserva SEMPRE i due punti : del rapporto, = e ; se presenti. Non completare pezzi incompleti.'
++        : bias === 'monomio'
++          ? 'Monomio: conserva coefficiente, segno, lettere (x, y, z, t) ed esponenti.'
++          : bias === 'polinomio'
++            ? 'Polinomio: trascrivi tutti i termini nell’ordine scritto con segni, coefficienti, lettere (x, y, z, t) ed esponenti.'
++            : 'Risposta numerica (intero, decimale con virgola, frazione o radice): un tratto verticale singolo è 1, non l. Non inventare cifre.';
+ 
++  return `Trascrivi fedelmente i soli tratti matematici scritti a mano su fondo bianco, su una sola riga. ${focus}
++NON risolvere, NON calcolare, NON semplificare e NON aggiungere simboli non scritti. Se illeggibile scrivi ?.
++Notazione lineare: cifre, lettere, +, -, * per moltiplicare, : per divisione/rapporto (MAI / per : o ÷), / SOLO per frazioni impilate come (num)/(den) o num/den, ^ per esponenti, virgola per decimali, sqrt(...) per radice quadrata. Niente LaTeX, markdown o commenti.`;
++}
+diff --git a/src/lib/recognizePipeline.ts b/src/lib/recognizePipeline.ts
+index 590dc2c..aaab247 100644
+--- a/src/lib/recognizePipeline.ts
++++ b/src/lib/recognizePipeline.ts
+@@ -113,15 +113,13 @@ export async function recognizeInk(
+   deps: InkDeps,
+   strokes: Stroke[],
+   mode: RecognitionMode = "auto",
+ ): Promise<RecognitionResult | null> {
+-  const first = await recognizeInkCore(deps, strokes, mode, false);
+-  const probe = runGeometry(
+-    dedupeIdenticalStrokes(strokes).map((s) => ({ points: s.points.map((p) => ({ x: p.x, y: p.y })), lineWidth: s.lineWidth })),
+-  ).plusProbe.pluses;
+-  if (probe === 0) return first;
++  const plusMeta = { count: 0 };
++  const first = await recognizeInkCore(deps, strokes, mode, false, plusMeta);
++  if (plusMeta.count === 0) return first;
+   const have = (first?.latex.match(/\+/g) ?? []).length;
+-  if (have >= probe) return first;
++  if (have >= plusMeta.count) return first;
+   const second = await recognizeInkCore(deps, strokes, mode, true);
+   return second ?? first;
+ }
+ 
+@@ -129,8 +127,9 @@ async function recognizeInkCore(
+   deps: InkDeps,
+   strokes: Stroke[],
+   mode: RecognitionMode,
+   forcePlus: boolean,
++  plusMeta?: { count: number },
+ ): Promise<RecognitionResult | null> {
+   // ⚠️ Tratti DUPLICATI (27/9-septies): lo stesso tratto può essere
+   // registrato due volte (ripasso, double-event): le copie identiche
+   // fondono l'apice e producono esponenti «22». Deduplica PRIMA di
+@@ -159,9 +158,10 @@ async function recognizeInkCore(
+   // PRIMO passo della pipeline: le ancore dei segni successivi restano
+   // coerenti con l'inchiostro che il modello vede davvero.
+   // (i sette stadi geometrici girano in runGeometry, sotto: stesso ordine
+   // e stesse chiamate di sempre — così si provano anche senza modello)
+-  const { brk, rewritten, dotRewrite, fr, fracDots, rad, eights, plus, eq, minus } = runGeometry(inkOnStrokes, forcePlus);
++  const { brk, rewritten, dotRewrite, fr, fracDots, rad, eights, plus, plusProbe, eq, minus } = runGeometry(inkOnStrokes, forcePlus);
++  if (plusMeta) plusMeta.count = plusProbe.pluses;
+ 
+   // ⚠️ RADICE «√» (segnalazione 26/9): il modello NON sa leggere il
+   // segno di radice — qualsiasi variante disegnata produce solo
+   // «v»/«\sigma»/«\theta» e il RADICANDO viene perso (verificato nel

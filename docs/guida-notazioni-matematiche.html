@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Guida alla conversione delle notazioni matematiche — Proporzioni</title>
+<meta name="description" content="Guida alla digitazione di proporzioni con una e due incognite nella Calcolatrice metacognitiva per proporzioni.">
+<style>
+@font-face { font-family:OpenDyslexic; src:url('../public/fonts/OpenDyslexic-Regular.ttf'); font-weight:400; }
+@font-face { font-family:OpenDyslexic; src:url('../public/fonts/OpenDyslexic-Bold.ttf'); font-weight:700; }
+@page { size:A4; margin:16mm 17mm 18mm;
+  @bottom-center { content:'Pagina ' counter(page) ' di ' counter(pages); font:9pt OpenDyslexic; color:#4e3328; } }
+* { box-sizing:border-box; }
+html { font-family:OpenDyslexic,sans-serif; color:#161616; }
+body { margin:0; font-size:11.5pt; line-height:1.45; }
+section.page { break-before:page; }
+section.page:first-of-type { break-before:auto; }
+h1,h2,h3 { color:#713717; break-after:avoid; line-height:1.3; }
+h1 { margin:0 0 2mm; font-size:17pt; text-align:center; }
+h2 { margin:0 0 3mm; font-size:15pt; }
+h3 { margin:3.5mm 0 1.5mm; font-size:12pt; }
+p { margin:0 0 2.7mm; }
+.small { font-size:9.5pt; }
+.subtitle { text-align:center; margin-bottom:4mm; }
+.box { padding:3mm 4mm; margin:2.5mm 0 3.5mm; border:1px solid #d9cbbb; border-radius:3mm; background:#fbf4e6; break-inside:avoid; }
+.box p:last-child { margin:0; }
+.table-title { margin:4mm 0 0; padding:2mm 3mm; font-size:12pt; font-weight:700; color:#121212; border:1px solid #b7cbd9; border-bottom:0; }
+.blue { background:#d9e9f5; border-color:#a9c7dc; }
+.orange { background:#f9e5cd; border-color:#dfb984; }
+.green { background:#deeedb; border-color:#b7d3b0; }
+.purple { background:#ede1f4; border-color:#cdb9da; }
+table { width:100%; border-collapse:collapse; margin:0 0 3mm; table-layout:fixed; font-size:10.5pt; line-height:1.37; }
+th,td { border:1px solid #c8c5c2; padding:2.1mm 2.5mm; text-align:left; vertical-align:middle; overflow-wrap:anywhere; }
+th { background:#f2f1ef; font-weight:700; }
+tr { break-inside:avoid; }
+code { color:#271c17; font-family:OpenDyslexic,sans-serif; font-size:1em; font-weight:700; overflow-wrap:anywhere; }
+.frac { display:inline-block; text-align:center; vertical-align:middle; line-height:1.15; margin:0 .1em; }
+.frac > span { display:block; padding:0 .16em; }
+.frac > span+span { border-top:.7pt solid #222; }
+.example { padding:2mm 3mm; margin:1.5mm 0 3mm; border-left:2mm solid #93664b; background:#fff; overflow-wrap:anywhere; }
+</style>
+</head>
+<body>
+<section class="page" aria-labelledby="titolo">
+<h1 id="titolo">GUIDA ALLA CONVERSIONE<br>DELLE NOTAZIONI MATEMATICHE</h1>
+<p class="subtitle">Calcolatrice metacognitiva per proporzioni<br><span class="small">Guida alla digitazione · 5 dicembre 2026</span></p>
+<div class="box"><p>Scrivi nel campo <strong>NOTAZIONE DA TASTIERA</strong>. Controlla sempre l’anteprima matematica prima di continuare.</p></div>
+<div class="table-title blue">SIMBOLI DELLE PROPORZIONI E DELLE OPERAZIONI</div>
+<table aria-label="Simboli delle proporzioni">
+<thead><tr><th scope="col" style="width:33%">Elemento</th><th scope="col" style="width:35%">Come si scrive</th><th scope="col" style="width:32%">Come si legge</th></tr></thead>
+<tbody>
+<tr><td>Rapporto («sta a»)</td><td><code>3:x</code></td><td>3 sta a x</td></tr>
+<tr><td>Uguaglianza («come»)</td><td><code>3:x=6:8</code></td><td>3 sta a x come 6 sta a 8</td></tr>
+<tr><td>Frazione impilata</td><td><code>3/4</code> oppure <code>(3)/(4)</code></td><td><span class="frac"><span>3</span><span>4</span></span> — tre quarti</td></tr>
+<tr><td>Somma e sottrazione</td><td><code>12-x</code>, <code>x+3</code></td><td>dodici meno x, x più 3</td></tr>
+<tr><td>Moltiplicazione</td><td><code>2*x</code></td><td>2 · x</td></tr>
+</tbody></table>
+<div class="table-title green">PROPORZIONI A UNA E DUE INCOGNITE</div>
+<table aria-label="Esempi di proporzioni">
+<thead><tr><th scope="col" style="width:36%">Tipologia</th><th scope="col" style="width:64%">Digita</th></tr></thead>
+<tbody>
+<tr><td>Una incognita semplice</td><td><code>3:x=6:8</code></td></tr>
+<tr><td>Proporzione continua</td><td><code>4:x=x:9</code></td></tr>
+<tr><td>Incognita in due termini</td><td><code>(12-x):x=5:1</code> &nbsp; oppure &nbsp; <code>(x+15):x=8:3</code></td></tr>
+<tr><td>Termini con frazioni</td><td><code>(1/2+1/3):x=5:6</code></td></tr>
+<tr><td>Due incognite con somma</td><td><code>x:y=3:5; x+y=24</code></td></tr>
+<tr><td>Due incognite con differenza</td><td><code>x:y=7:3; x-y=16</code> &nbsp; oppure &nbsp; <code>x:y=3:7; y-x=16</code></td></tr>
+</tbody></table>
+<div class="box"><p><strong>Il punto e virgola ; separa la proporzione dalla somma o differenza delle due incognite.</strong> L’app mostrerà entrambe le righe raccolte da una parentesi graffa.</p></div>
+</section>
+
+<section class="page" aria-labelledby="numeri">
+<h2 id="numeri">DECIMALI, PERIODICI, POTENZE E RADICI</h2>
+<div class="table-title purple">NUMERI DECIMALI E PERIODICI</div>
+<table aria-label="Decimali e periodici">
+<thead><tr><th scope="col" style="width:30%">Tipo</th><th scope="col" style="width:40%">Digita</th><th scope="col" style="width:30%">Frazione generatrice</th></tr></thead>
+<tbody>
+<tr><td>Decimale limitato</td><td><code>0.75</code> oppure <code>0,75</code></td><td><span class="frac"><span>3</span><span>4</span></span></td></tr>
+<tr><td>Periodico semplice</td><td><code>0,3per</code> oppure <code>0.3333...</code></td><td><span class="frac"><span>1</span><span>3</span></span></td></tr>
+<tr><td>Periodico misto</td><td><code>0,1_6per</code> oppure <code>0.1666...</code></td><td><span class="frac"><span>1</span><span>6</span></span></td></tr>
+</tbody></table>
+<div class="table-title orange">POTENZE E RADICI NEI TERMINI NUMERICI</div>
+<table aria-label="Potenze e radici">
+<thead><tr><th scope="col" style="width:38%">Elemento</th><th scope="col" style="width:38%">Digita</th><th scope="col" style="width:24%">Esempio</th></tr></thead>
+<tbody>
+<tr><td>Potenza</td><td><code>(3/2)^2</code></td><td>9/4</td></tr>
+<tr><td>Radice quadrata</td><td><code>sqrt(9/16)</code> oppure <code>(9/16)^(1/2)</code></td><td>√(9/16)</td></tr>
+<tr><td>Radice cubica</td><td><code>(8/27)^(1/3)</code></td><td>∛(8/27)</td></tr>
+</tbody></table>
+<p class="example">Esempio completo: <code>((1/2+1/3)*6/5):x=4:8</code></p>
+<div class="box"><p>Se un termine della proporzione contiene una divisione numerica con i due punti, racchiudilo tra parentesi tonde: per esempio <code>(3/4:1/2):x=5:2</code>.</p></div>
+</section>
+</body>
+</html>

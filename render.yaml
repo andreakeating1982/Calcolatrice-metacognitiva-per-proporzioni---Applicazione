@@ -1,0 +1,17 @@
+# Opzionale: un NUOVO Web Service Node. Nessuna pubblicazione da questo archivio.
+services:
+  - type: web
+    name: calcolatrice-metacognitiva-proporzioni
+    runtime: node
+    autoDeployTrigger: 'off'
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm check && pnpm test:proporzioni && node --test KIT-IA/portabile.test.mjs && pnpm exec vite build --config portabilita/vite.render.config.ts
+    startCommand: node portabilita/start-render.mjs
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 22.23.4
+      - key: NODE_ENV
+        value: production
+# Senza segreti funziona il percorso matematico locale. Per IA, configurare
+# solo sul server: DATABASE_URL, BETTER_AUTH_SECRET, EASY_PEASY_API_KEY.
+# Usare DB e credenziali nuovi; le migrazioni NON fanno parte del build.

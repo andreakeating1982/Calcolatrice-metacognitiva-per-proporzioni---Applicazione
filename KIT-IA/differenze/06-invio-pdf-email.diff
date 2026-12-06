@@ -1,0 +1,1842 @@
+diff --git a/package.json b/package.json
+index 1bf3ae6..313c9dd 100644
+--- a/package.json
++++ b/package.json
+@@ -17,6 +17,7 @@
+   "dependencies": {
+     "@hookform/resolvers": "^5.2.2",
+     "@neondatabase/serverless": "1.2.0",
++    "@pdf-lib/fontkit": "^1.1.1",
+     "@radix-ui/react-accordion": "^1.2.12",
+     "@radix-ui/react-alert-dialog": "^1.1.15",
+     "@radix-ui/react-aspect-ratio": "^1.1.7",
+@@ -62,6 +63,7 @@
+     "nanoid": "^5.1.5",
+     "next-themes": "^0.4.6",
+     "onnxruntime-web": "1.27.0",
++    "pdf-lib": "^1.17.1",
+     "react": "19.3.1",
+     "react-day-picker": "^9.11.1",
+     "react-dom": "19.3.1",
+diff --git a/src/components/EquationClone.tsx b/src/components/EquationClone.tsx
+index a393b22..200dd37 100644
+--- a/src/components/EquationClone.tsx
++++ b/src/components/EquationClone.tsx
+@@ -1,12 +1,18 @@
+ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+-import { FileDown, PartyPopper, Star } from 'lucide-react';
++import { FileDown, Loader2, Mail, PartyPopper, RotateCcw, Star } from 'lucide-react';
+ import { AccessibilityProvider } from '@/contexts/AccessibilityContext';
+ import { AccessibilityToolbar } from '@/components/AccessibilityToolbar';
+ import { numericAnswer, complexAnswer, type Step } from '@/lib/equazioni';
+ import { initHeightSync } from '@/lib/heightSync';
+ import { equationToLatex, MathFormula } from '@/components/EquationMath';
+-import { warmAiSession } from '@/lib/aiRequest';
++import { aiRequest, warmAiSession } from '@/lib/aiRequest';
+ import { openEquationPdf } from '@/lib/equationPdf';
++import { splitBoxInstructionFormulas } from '@/lib/boxInlineFormulas';
++import {
++  DEFAULT_SHARE_EMAIL,
++  isEmailDestination,
++  ShareReturnPanel,
++} from '@/components/CalculatorPanel';
+ import { reducedAnswer } from '@/lib/numericExercise';
+ import { monomialAnswer } from '@/lib/monomialAnswer';
+ import { polynomialAnswer } from '@/lib/polynomialAnswer';
+@@ -46,6 +52,25 @@ function restoredStudent(value: unknown, draft: Partial<Student>): Student {
+ 
+ type Page = 0 | 1 | 2;
+ const SESSION_KEY = 'widget-proporzioni-calcoli-v1';
++const EMAIL_DESTINAZIONE_KEY = 'widget-proporzioni-email-destinatario';
++
++/** Rende in grassetto marrone ogni formula scritta dentro le istruzioni dei box. */
++function BoxInstructionText({ text }: { text: string }) {
++  const segments = useMemo(() => splitBoxInstructionFormulas(text), [text]);
++  return (
++    <>
++      {segments.map((seg, idx) =>
++        seg.isFormula ? (
++          <strong className="clone-inline-formula" key={idx}>
++            {seg.text}
++          </strong>
++        ) : (
++          <span key={idx}>{seg.text}</span>
++        ),
++      )}
++    </>
++  );
++}
+ 
+ function isValidProperty(v: unknown): v is ProportionProperty {
+   return typeof v === 'string' && PROPORTION_PROPERTIES.some(p => p.id === v);
+@@ -415,10 +440,12 @@ function StepCard({
+           <div className="clone-step-guidance" aria-label="Indicazioni per il calcolo">
+             {visibleGuides.map((guide, i) => (
+               <div className="clone-guidance-item" key={`${i}-${guide.text}`}>
+-                <p>{guide.text}</p>
++                <p>
++                  <BoxInstructionText text={guide.text} />
++                </p>
+                 {guide.latex && (
+                   <div
+-                    className="clone-formula-scroll"
++                    className="clone-formula-scroll clone-box-formula"
+                     role="region"
+                     tabIndex={0}
+                     aria-label="Trasformazione della proporzione: scorri se necessario"
+@@ -432,7 +459,7 @@ function StepCard({
+           </div>
+         )}
+         <div
+-          className="clone-step-operation"
++          className="clone-step-operation clone-box-formula"
+           data-testid="operazione-box"
+           tabIndex={0}
+           role="region"
+@@ -446,14 +473,13 @@ function StepCard({
+         {step.formula && step.formula !== operation && (
+           <div className="clone-step-formula" tabIndex={0} role="region" aria-label={`Formula del box ${index}: scorri se necessario`}>
+             {step.formulaLabel && <span className="clone-formula-label">{step.formulaLabel}</span>}
+-            <div className="clone-formula-scroll">
++            <div className="clone-formula-scroll clone-box-formula">
+               <MathFormula latex={step.formula} />
+             </div>
+           </div>
+         )}
+         <p className="clone-step-prompt">
+-          {step.prompt}
+-          {coach ? ` ${coach}` : ''}
++          <BoxInstructionText text={`${step.prompt}${coach ? ` ${coach}` : ''}`} />
+         </p>
+         {answer ? (
+           freeMode ? (
+@@ -574,6 +600,25 @@ function ExercisePage({
+   onNewExercise: () => void;
+ }) {
+   const [pdfError, setPdfError] = useState('');
++  const [destinazioneInvio, setDestinazioneInvio] = useState<string>(() => {
++    if (typeof window === 'undefined') return DEFAULT_SHARE_EMAIL;
++    try {
++      const saved = localStorage.getItem(EMAIL_DESTINAZIONE_KEY);
++      if (saved && isEmailDestination(saved)) {
++        return saved.trim().replace(/^mailto:/i, '').trim();
++      }
++    } catch {
++      /* storage non disponibile */
++    }
++    return DEFAULT_SHARE_EMAIL;
++  });
++  const [sendingShare, setSendingShare] = useState(false);
++  const [shareError, setShareError] = useState('');
++  const [shareReturnOpen, setShareReturnOpen] = useState(false);
++  const [pdfPublicUrl, setPdfPublicUrl] = useState<string | null>(null);
++  const [localPdfUrl, setLocalPdfUrl] = useState<string | null>(null);
++  const [pdfBuiltSig, setPdfBuiltSig] = useState('');
++  const localPdfUrlRef = useRef<string | null>(null);
+   const equationPills = useMemo(() => buildProportionBluePills(exercise, answers), [exercise, answers]);
+   const preBoxPills = useMemo(() => buildProportionPreBoxPills(exercise), [exercise]);
+   const scrollRef = useRef<HTMLDivElement>(null);
+@@ -615,6 +660,192 @@ function ExercisePage({
+     .filter(Boolean)
+     .join(' — ');
+ 
++  const pdfName = useMemo(() => {
++    const tag = [student.cognome.trim(), student.nome.trim()]
++      .filter(Boolean)
++      .join('-')
++      .replace(/[^a-zA-Z0-9_-]/g, '');
++    return tag ? `Proporzione-${tag}.pdf` : 'Proporzione-svolta.pdf';
++  }, [student.cognome, student.nome]);
++
++  const currentPdfSig = useMemo(
++    () =>
++      JSON.stringify({
++        student,
++        original: exercise.original,
++        prop: exercise.selectedProperty,
++        free: Boolean(exercise.allowWrongAnswers),
++        problemText: exercise.problemText ?? '',
++        answers: answers.map(a => `${a.value}|${a.attempts}|${a.revealed ? 1 : 0}|${a.autoCompleted ? 1 : 0}`),
++      }),
++    [student, exercise.original, exercise.selectedProperty, exercise.allowWrongAnswers, exercise.problemText, answers],
++  );
++
++  useEffect(() => {
++    localPdfUrlRef.current = localPdfUrl;
++  }, [localPdfUrl]);
++
++  useEffect(() => {
++    return () => {
++      if (localPdfUrlRef.current) {
++        URL.revokeObjectURL(localPdfUrlRef.current);
++      }
++    };
++  }, []);
++
++  const updateDestinazione = useCallback((value: string) => {
++    const cleaned = value.replace(/\r?\n/g, '');
++    setDestinazioneInvio(cleaned);
++    setShareError('');
++    try {
++      const trimmed = cleaned.trim().replace(/^mailto:/i, '').trim();
++      if (trimmed && isEmailDestination(trimmed)) {
++        localStorage.setItem(EMAIL_DESTINAZIONE_KEY, trimmed);
++      } else if (!trimmed) {
++        localStorage.removeItem(EMAIL_DESTINAZIONE_KEY);
++      }
++    } catch {
++      /* storage non disponibile */
++    }
++  }, []);
++
++  const resetDestinazioneDefault = useCallback(() => {
++    setDestinazioneInvio(DEFAULT_SHARE_EMAIL);
++    setShareError('');
++    try {
++      localStorage.removeItem(EMAIL_DESTINAZIONE_KEY);
++    } catch {
++      /* storage non disponibile */
++    }
++  }, []);
++
++  const isCustomDest =
++    destinazioneInvio.trim().toLowerCase() !== '' &&
++    destinazioneInvio.trim().toLowerCase() !== DEFAULT_SHARE_EMAIL.toLowerCase();
++
++  const buildShareLinks = useCallback(
++    (destRaw: string, directPdfUrl: string | null) => {
++      const trimmed = destRaw.trim() || DEFAULT_SHARE_EMAIL;
++      const cleanEmail = (isEmailDestination(trimmed) ? trimmed : DEFAULT_SHARE_EMAIL)
++        .replace(/^mailto:/i, '')
++        .trim();
++      const studentName = `${student.cognome} ${student.nome}`.trim();
++      const subject = `Proporzione svolta${studentName ? ` — ${studentName}` : ''}${
++        student.classe.trim() ? ` (${student.classe.trim()})` : ''
++      }`;
++      const lines = [
++        'Buongiorno,',
++        "invio il PDF dello svolgimento preparato con la Calcolatrice metacognitiva per proporzioni.",
++        studentLine ? `Studente: ${studentLine}` : '',
++        directPdfUrl
++          ? `\nLink diretto per aprire e scaricare il PDF:\n${directPdfUrl}`
++          : '\n(Allega il file PDF scaricato dalla pagina dell’app.)',
++      ].filter(Boolean);
++      const body = lines.join('\n');
++      const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
++        cleanEmail,
++      )}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
++      return { gmailUrl, normalizedDest: cleanEmail };
++    },
++    [student.cognome, student.nome, student.classe, studentLine],
++  );
++
++  const shareLinks = useMemo(
++    () => buildShareLinks(destinazioneInvio, pdfPublicUrl),
++    [buildShareLinks, destinazioneInvio, pdfPublicUrl],
++  );
++
++  async function handleDirectSend() {
++    if (sendingShare) return;
++    setShareError('');
++    const targetRaw = destinazioneInvio.trim() || DEFAULT_SHARE_EMAIL;
++    if (!destinazioneInvio.trim()) {
++      updateDestinazione(DEFAULT_SHARE_EMAIL);
++    }
++    if (!isEmailDestination(targetRaw)) {
++      setShareError(`Inserisci un indirizzo email valido (es. ${DEFAULT_SHARE_EMAIL}).`);
++      return;
++    }
++
++    const needsRebuild = !pdfPublicUrl || pdfBuiltSig !== currentPdfSig || !localPdfUrl;
++    const gmailPopup = needsRebuild ? window.open('about:blank', '_blank') : null;
++
++    setSendingShare(true);
++    try {
++      let readyPublicUrl = pdfPublicUrl;
++      let readyLocalUrl = localPdfUrl;
++
++      if (needsRebuild) {
++        const { buildProportionPdfBytes, buildProportionPdfFileName, uint8ArrayToBase64 } = await import(
++          '@/lib/proportionPdfDoc'
++        );
++        const bytes = await buildProportionPdfBytes({ student, exercise, answers });
++        const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
++        const nextBlobUrl = URL.createObjectURL(blob);
++        setLocalPdfUrl(prev => {
++          if (prev) URL.revokeObjectURL(prev);
++          return nextBlobUrl;
++        });
++        readyLocalUrl = nextBlobUrl;
++
++        readyPublicUrl = null;
++        try {
++          const res = await aiRequest(
++            '/api/share-pdf',
++            {
++              pdfBase64: uint8ArrayToBase64(bytes),
++              fileName: buildProportionPdfFileName(student),
++            },
++            AbortSignal.timeout(25_000),
++          );
++          const json = (await res.json().catch(() => ({}))) as { url?: string };
++          if (res.ok && typeof json.url === 'string' && json.url.trim()) {
++            readyPublicUrl = /^https?:\/\//i.test(json.url)
++              ? json.url
++              : `${window.location.origin}${json.url.startsWith('/') ? '' : '/'}${json.url}`;
++          }
++        } catch {
++          /* se lo storage cloud non risponde, resta disponibile il PDF locale */
++        }
++
++        setPdfPublicUrl(readyPublicUrl);
++        setPdfBuiltSig(currentPdfSig);
++      }
++
++      if (readyPublicUrl) {
++        try {
++          await navigator.clipboard.writeText(readyPublicUrl);
++        } catch {
++          /* clipboard best-effort */
++        }
++      }
++
++      if (!readyLocalUrl && !readyPublicUrl) {
++        throw new Error('Impossibile preparare il PDF per l’invio.');
++      }
++
++      setShareReturnOpen(true);
++      const { gmailUrl } = buildShareLinks(targetRaw, readyPublicUrl);
++      if (gmailPopup && !gmailPopup.closed) {
++        gmailPopup.opener = null;
++        gmailPopup.location.replace(gmailUrl);
++      } else {
++        window.open(gmailUrl, '_blank', 'noopener,noreferrer');
++      }
++    } catch (err) {
++      if (gmailPopup && !gmailPopup.closed) {
++        gmailPopup.close();
++      }
++      setShareError(
++        err instanceof Error && err.message
++          ? err.message
++          : 'Non riesco a preparare il PDF per l’email. Riprova tra un momento.',
++      );
++    } finally {
++      setSendingShare(false);
++    }
++  }
++
+   useEffect(() => {
+     if (!answers.length || done || feedbackOpen) return;
+     const frame = window.requestAnimationFrame(() => {
+@@ -706,13 +937,92 @@ function ExercisePage({
+                 )
+               }
+             >
+-              <FileDown size={21} aria-hidden="true" /> SCARICA PDF
++              <FileDown size={22} aria-hidden="true" /> SCARICA PDF
+             </button>
+             {pdfError && (
+               <p className="clone-feedback" role="alert">
+                 {pdfError}
+               </p>
+             )}
++
++            {/* Invio diretto del PDF via email: pulsante + pannello modificabile come in Mappe Matematica e Fisica */}
++            <div className="clone-share-block" data-testid="sezione-invio-email-pdf">
++              <div className="clone-share-btn-wrap">
++                <button
++                  type="button"
++                  data-testid="direct-send-btn"
++                  className="clone-action-main"
++                  disabled={sendingShare}
++                  onClick={() => void handleDirectSend()}
++                >
++                  {sendingShare ? (
++                    <>
++                      <Loader2 className="clone-loading-icon" size={20} aria-hidden="true" />
++                      PREPARO E INVIO IL PDF…
++                    </>
++                  ) : (
++                    <>
++                      <Mail size={20} aria-hidden="true" />
++                      INVIA IL PDF PER EMAIL
++                    </>
++                  )}
++                </button>
++              </div>
++
++              {shareError && (
++                <p className="clone-feedback" data-testid="errore-invio-email" role="alert">
++                  {shareError}
++                </p>
++              )}
++
++              <details
++                data-testid="share-destination-details"
++                className="clone-privacy clone-share-details"
++                onToggle={() => {
++                  window.dispatchEvent(new Event('resize'));
++                  window.dispatchEvent(new Event('ascolto:contenuto-cambiato'));
++                }}
++              >
++                <summary data-testid="toggle-share-destination">
++                  INDIRIZZO EMAIL DESTINATARIO
++                </summary>
++
++                <div className="clone-audio-box clone-share-box">
++                  <div className="clone-share-label-row">
++                    <label htmlFor="destinazione-invio" className="clone-box-label clone-share-label">
++                      <Mail size={18} aria-hidden="true" />
++                      <span>INDIRIZZO EMAIL DESTINATARIO</span>
++                    </label>
++
++                    {isCustomDest && (
++                      <button
++                        type="button"
++                        data-testid="reset-email-default"
++                        onClick={resetDestinazioneDefault}
++                        className="clone-share-reset"
++                      >
++                        <RotateCcw size={16} aria-hidden="true" />
++                        <span>RIPRISTINA PREDEFINITO</span>
++                      </button>
++                    )}
++                  </div>
++
++                  <input
++                    id="destinazione-invio"
++                    data-testid="input-email-destinatario"
++                    type="email"
++                    inputMode="email"
++                    autoComplete="email"
++                    value={destinazioneInvio}
++                    onChange={e => updateDestinazione(e.target.value)}
++                    placeholder={DEFAULT_SHARE_EMAIL}
++                    aria-label="Indirizzo email destinatario"
++                    className="clone-field-input clone-natural"
++                  />
++                </div>
++              </details>
++            </div>
++
+             <button type="button" className="clone-review" onClick={() => setFeedbackOpen(false)}>
+               RIVEDI I PASSAGGI
+             </button>
+@@ -793,9 +1103,16 @@ function ExercisePage({
+                   <div className="clone-step-guidance" aria-label="Conclusione del percorso">
+                     {exercise.finalGuide.map((guide, i) => (
+                       <div className="clone-guidance-item" key={`${i}-${guide.text}`}>
+-                        <p>{guide.text}</p>
++                        <p>
++                          <BoxInstructionText text={guide.text} />
++                        </p>
+                         {guide.latex && (
+-                          <div className="clone-formula-scroll" role="region" tabIndex={0} aria-label="Trasformazione conclusiva">
++                          <div
++                            className="clone-formula-scroll clone-box-formula"
++                            role="region"
++                            tabIndex={0}
++                            aria-label="Trasformazione conclusiva"
++                          >
+                             <MathFormula latex={guide.latex} />
+                           </div>
+                         )}
+@@ -815,6 +1132,16 @@ function ExercisePage({
+           </>
+         )}
+       </main>
++      <ShareReturnPanel
++        open={shareReturnOpen}
++        destination={shareLinks.normalizedDest}
++        sharePdfUrl={pdfPublicUrl}
++        localPdfUrl={localPdfUrl}
++        pdfName={pdfName}
++        gmailUrl={shareLinks.gmailUrl}
++        exerciseLabel={studentLine || undefined}
++        onClose={() => setShareReturnOpen(false)}
++      />
+     </div>
+   );
+ }
+diff --git a/src/lib/proportionPdfDoc.ts b/src/lib/proportionPdfDoc.ts
+new file mode 100644
+index 0000000..4b9e409
+--- /dev/null
++++ b/src/lib/proportionPdfDoc.ts
+@@ -0,0 +1,861 @@
++/**
++ * Generatore vettoriale del PDF reale (`application/pdf`) per la condivisione via email
++ * della Calcolatrice metacognitiva per proporzioni.
++ *
++ * Rispetta esattamente le stesse regole contenutistiche di `equationPdf.ts`:
++ * - intestazione con nome studente, classe, data e statistiche (escluse se completato automaticamente);
++ * - testo del problema in riquadro crema OPPURE proporzione iniziale (mai sistema estratto sotto il problema);
++ * - tutti i passaggi confermati (pillole blu) con frazioni impilate, radici con barra, apici, pedici e sistemi;
++ * - risultato finale in marrone grassetto (e soluzione di riferimento in modalità senza feedback);
++ * - MAI conteggio box IA, MAI proprietà applicata, MAI riquadro spiegazione IA;
++ * - margini 2 cm su tutti i 4 lati, OpenDyslexic incorporato (+ fallback KaTeX_Main per Δ e ⇒).
++ */
++import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
++import fontkit from '@pdf-lib/fontkit';
++import { equationToLatex } from '@/lib/equationNotationLatex';
++import { schoolMonomialNotation } from '@/lib/schoolMonomialNotation';
++import { buildProportion, buildProportionBluePills, type ProportionExercise } from '@/lib/proporzioni';
++import type { PdfAnswer, PdfStudent } from '@/lib/equationPdf';
++
++export type ProportionPdfInput = {
++  student: PdfStudent;
++  exercise: ProportionExercise;
++  answers: PdfAnswer[];
++};
++
++export type ProportionPdfFontBuffers = {
++  regular: Uint8Array;
++  bold: Uint8Array;
++  mathRegular: Uint8Array;
++  mathBold: Uint8Array;
++};
++
++type KitFont = {
++  hasGlyphForCodePoint(cp: number): boolean;
++  unitsPerEm: number;
++  glyphForCodePoint(cp: number): { bbox: { maxX: number } | null } | undefined;
++};
++
++type LoadedFonts = {
++  regular: PDFFont;
++  bold: PDFFont;
++  mathRegular: PDFFont;
++  mathBold: PDFFont;
++  kitRegular: KitFont;
++  kitBold: KitFont;
++  kitMathRegular: KitFont;
++  kitMathBold: KitFont;
++};
++
++const PAGE_W = 595.28; // A4 width (pt)
++const PAGE_H = 841.89; // A4 height (pt)
++const MARGIN = 56.69; // 2 cm su tutti e 4 i lati
++const CONTENT_W = PAGE_W - 2 * MARGIN;
++
++const COLOR_INK = rgb(0.102, 0.102, 0.102); // #1A1A1A
++const COLOR_BROWN = rgb(0.545, 0.271, 0.075); // #8B4513
++const COLOR_BORDER = rgb(0.898, 0.878, 0.847); // #E5E0D8
++const COLOR_PROBLEM_BG = rgb(0.98, 0.973, 0.961); // #FAF8F5
++const COLOR_PROBLEM_BORDER = rgb(0.898, 0.847, 0.788); // #E5D8C9
++const COLOR_MUTED = rgb(0.38, 0.33, 0.29);
++
++let cachedFontBuffersPromise: Promise<ProportionPdfFontBuffers> | null = null;
++
++async function fetchFontBytes(url: string): Promise<Uint8Array> {
++  const res = await fetch(url);
++  if (!res.ok) throw new Error(`Font PDF non disponibile (${url}): ${res.status}`);
++  return new Uint8Array(await res.arrayBuffer());
++}
++
++async function loadBrowserFontBuffers(): Promise<ProportionPdfFontBuffers> {
++  if (!cachedFontBuffersPromise) {
++    cachedFontBuffersPromise = Promise.all([
++      fetchFontBytes('/fonts/OpenDyslexic-Regular.ttf'),
++      fetchFontBytes('/fonts/OpenDyslexic-Bold.ttf'),
++      fetchFontBytes('/katex/fonts/KaTeX_Main-Regular.ttf'),
++      fetchFontBytes('/katex/fonts/KaTeX_Main-Bold.ttf'),
++    ]).then(([regular, bold, mathRegular, mathBold]) => ({
++      regular,
++      bold,
++      mathRegular,
++      mathBold,
++    }));
++  }
++  return cachedFontBuffersPromise;
++}
++
++async function embedFonts(doc: PDFDocument, buffers: ProportionPdfFontBuffers): Promise<LoadedFonts> {
++  doc.registerFontkit(fontkit as never);
++  const [regular, bold, mathRegular, mathBold] = await Promise.all([
++    doc.embedFont(buffers.regular, { subset: true }),
++    doc.embedFont(buffers.bold, { subset: true }),
++    doc.embedFont(buffers.mathRegular, { subset: true }),
++    doc.embedFont(buffers.mathBold, { subset: true }),
++  ]);
++  const fk = fontkit as unknown as { create(buf: Uint8Array): KitFont };
++  return {
++    regular,
++    bold,
++    mathRegular,
++    mathBold,
++    kitRegular: fk.create(buffers.regular),
++    kitBold: fk.create(buffers.bold),
++    kitMathRegular: fk.create(buffers.mathRegular),
++    kitMathBold: fk.create(buffers.mathBold),
++  };
++}
++
++// ============================================================================
++// 1. Segmentazione testo per copertura glifi (OpenDyslexic → fallback KaTeX)
++// ============================================================================
++type GlyphRun = { text: string; font: PDFFont; width: number };
++
++function segmentText(text: string, size: number, bold: boolean, fonts: LoadedFonts): GlyphRun[] {
++  const primary = bold ? fonts.bold : fonts.regular;
++  const fallback = bold ? fonts.mathBold : fonts.mathRegular;
++  const kitPrimary = bold ? fonts.kitBold : fonts.kitRegular;
++  const kitFallback = bold ? fonts.kitMathBold : fonts.kitMathRegular;
++
++  const runs: GlyphRun[] = [];
++  let current = '';
++  let currentPrimary: boolean | null = null;
++
++  const flush = () => {
++    if (!current || currentPrimary === null) return;
++    const font = currentPrimary ? primary : fallback;
++    runs.push({ text: current, font, width: font.widthOfTextAtSize(current, size) });
++    current = '';
++  };
++
++  for (const ch of text) {
++    const cp = ch.codePointAt(0);
++    if (cp === undefined || cp === 10 || cp === 13) continue;
++    const hasPrimary = kitPrimary.hasGlyphForCodePoint(cp);
++    const hasFallback = kitFallback.hasGlyphForCodePoint(cp);
++    if (!hasPrimary && !hasFallback) continue;
++    const usePrimary = hasPrimary;
++    if (currentPrimary === null || currentPrimary === usePrimary) {
++      current += ch;
++      currentPrimary = usePrimary;
++    } else {
++      flush();
++      current = ch;
++      currentPrimary = usePrimary;
++    }
++  }
++  flush();
++  return runs;
++}
++
++function measureText(text: string, size: number, bold: boolean, fonts: LoadedFonts): number {
++  return segmentText(text, size, bold, fonts).reduce((sum, r) => sum + r.width, 0);
++}
++
++function drawSegmentedText(
++  page: PDFPage,
++  text: string,
++  x: number,
++  y: number,
++  size: number,
++  bold: boolean,
++  color: ReturnType<typeof rgb>,
++  fonts: LoadedFonts,
++): number {
++  let cursor = x;
++  for (const run of segmentText(text, size, bold, fonts)) {
++    page.drawText(run.text, { x: cursor, y, size, font: run.font, color });
++    cursor += run.width;
++  }
++  return cursor;
++}
++
++function wrapPlainLines(text: string, maxW: number, size: number, bold: boolean, fonts: LoadedFonts): string[] {
++  const out: string[] = [];
++  for (const para of text.replace(/\r\n/g, '\n').split('\n')) {
++    const words = para.trim().split(/\s+/).filter(Boolean);
++    if (!words.length) {
++      out.push('');
++      continue;
++    }
++    let line = '';
++    for (const word of words) {
++      const candidate = line ? `${line} ${word}` : word;
++      if (measureText(candidate, size, bold, fonts) <= maxW || !line) {
++        line = candidate;
++      } else {
++        out.push(line);
++        line = word;
++      }
++    }
++    if (line) out.push(line);
++  }
++  return out.length ? out : [''];
++}
++
++// ============================================================================
++// 2. Parser LaTeX leggero per le espressioni delle proporzioni
++// ============================================================================
++type MathNode =
++  | { kind: 'row'; items: MathNode[] }
++  | { kind: 'text'; value: string }
++  | { kind: 'space'; em: number }
++  | { kind: 'frac'; num: MathNode; den: MathNode }
++  | { kind: 'sqrt'; body: MathNode }
++  | { kind: 'overline'; body: MathNode }
++  | { kind: 'script'; base: MathNode; sup?: MathNode; sub?: MathNode }
++  | { kind: 'cases'; rows: MathNode[] }
++  | { kind: 'gathered'; rows: MathNode[] };
++
++const SYMBOL_MAP: Record<string, string> = {
++  cdot: ' · ',
++  times: ' × ',
++  div: ' : ',
++  pm: ' ± ',
++  mp: ' ± ',
++  neq: ' ≠ ',
++  ne: ' ≠ ',
++  le: ' ≤ ',
++  leq: ' ≤ ',
++  ge: ' ≥ ',
++  geq: ' ≥ ',
++  Longrightarrow: ' ⇒ ',
++  Rightarrow: ' ⇒ ',
++  implies: ' ⇒ ',
++  to: ' → ',
++  Delta: 'Δ',
++  pi: 'π',
++  infty: '∞',
++  ln: 'ln',
++  log: 'log',
++  sin: 'sin',
++  cos: 'cos',
++  tan: 'tan',
++  cot: 'cot',
++  '{': '{',
++  '}': '}',
++  '%': '%',
++};
++
++function parseLatexToAst(raw: string): MathNode {
++  const s = schoolMonomialNotation(raw.trim());
++  let pos = 0;
++
++  function skipWs() {
++    while (pos < s.length && /\s/.test(s[pos])) pos++;
++  }
++
++  function readBraced(): string {
++    skipWs();
++    if (pos >= s.length) return '';
++    if (s[pos] !== '{') {
++      if (s[pos] === '\\') {
++        const start = pos;
++        pos++;
++        while (pos < s.length && /[a-zA-Z]/.test(s[pos])) pos++;
++        if (pos === start + 1 && pos < s.length) pos++;
++        return s.slice(start, pos);
++      }
++      return s[pos++];
++    }
++    pos++; // skip {
++    let depth = 1;
++    const start = pos;
++    while (pos < s.length && depth > 0) {
++      if (s[pos] === '\\') {
++        pos += 2;
++        continue;
++      }
++      if (s[pos] === '{') depth++;
++      else if (s[pos] === '}') depth--;
++      pos++;
++    }
++    return s.slice(start, depth === 0 ? pos - 1 : pos);
++  }
++
++  function readEnvironment(envName: string): string {
++    const endTag = `\\end{${envName}}`;
++    const endIdx = s.indexOf(endTag, pos);
++    if (endIdx < 0) {
++      const rest = s.slice(pos);
++      pos = s.length;
++      return rest;
++    }
++    const content = s.slice(pos, endIdx);
++    pos = endIdx + endTag.length;
++    return content;
++  }
++
++  function splitEnvRows(content: string): MathNode[] {
++    const parts: string[] = [];
++    let depth = 0;
++    let start = 0;
++    for (let i = 0; i < content.length; i++) {
++      if (content[i] === '{') depth++;
++      else if (content[i] === '}') depth = Math.max(0, depth - 1);
++      else if (depth === 0 && content[i] === '\\' && content[i + 1] === '\\') {
++        parts.push(content.slice(start, i));
++        start = i + 2;
++        i++;
++      }
++    }
++    parts.push(content.slice(start));
++    return parts.map(p => p.trim()).filter(Boolean).map(p => parseLatexToAst(p));
++  }
++
++  function readAtom(): MathNode | null {
++    skipWs();
++    if (pos >= s.length) return null;
++    const ch = s[pos];
++
++    if (ch === '{') {
++      const inner = readBraced();
++      return parseLatexToAst(inner);
++    }
++
++    if (ch === '\\') {
++      pos++;
++      if (pos >= s.length) return null;
++      const next = s[pos];
++      if (!/[a-zA-Z]/.test(next)) {
++        pos++;
++        if (next === ',' || next === ';') return { kind: 'space', em: next === ';' ? 0.28 : 0.16 };
++        if (next === '!' || next === ' ') return { kind: 'space', em: next === ' ' ? 0.22 : 0 };
++        if (SYMBOL_MAP[next]) return { kind: 'text', value: SYMBOL_MAP[next] };
++        return { kind: 'text', value: next };
++      }
++      const start = pos;
++      while (pos < s.length && /[a-zA-Z]/.test(s[pos])) pos++;
++      const cmd = s.slice(start, pos);
++
++      if (cmd === 'left' || cmd === 'right') {
++        skipWs();
++        if (pos < s.length) {
++          if (s[pos] === '.') {
++            pos++;
++            return { kind: 'space', em: 0 };
++          }
++          if (s[pos] === '\\' && pos + 1 < s.length) {
++            pos++;
++            const sym = s[pos++];
++            return { kind: 'text', value: sym };
++          }
++          return { kind: 'text', value: s[pos++] };
++        }
++        return { kind: 'space', em: 0 };
++      }
++      if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac') {
++        const num = parseLatexToAst(readBraced());
++        const den = parseLatexToAst(readBraced());
++        return { kind: 'frac', num, den };
++      }
++      if (cmd === 'sqrt') {
++        skipWs();
++        if (s[pos] === '[') {
++          const close = s.indexOf(']', pos);
++          if (close > pos) pos = close + 1;
++        }
++        const body = parseLatexToAst(readBraced());
++        return { kind: 'sqrt', body };
++      }
++      if (cmd === 'overline') {
++        return { kind: 'overline', body: parseLatexToAst(readBraced()) };
++      }
++      if (cmd === 'text' || cmd === 'mathrm' || cmd === 'textbf') {
++        return { kind: 'text', value: readBraced() };
++      }
++      if (cmd === 'color') {
++        readBraced(); // salta colore
++        return { kind: 'space', em: 0 };
++      }
++      if (cmd === 'quad') return { kind: 'space', em: 0.9 };
++      if (cmd === 'qquad') return { kind: 'space', em: 1.5 };
++      if (cmd === 'begin') {
++        const envName = readBraced().trim();
++        const body = readEnvironment(envName);
++        const rows = splitEnvRows(body);
++        if (envName === 'cases') return { kind: 'cases', rows };
++        return { kind: 'gathered', rows };
++      }
++      if (SYMBOL_MAP[cmd]) return { kind: 'text', value: SYMBOL_MAP[cmd] };
++      return { kind: 'text', value: cmd };
++    }
++
++    // Operatori spaziati in modo leggibile per DSA
++    if (ch === '=' || ch === ':' || ch === '+' || ch === '-') {
++      pos++;
++      if (ch === '=') return { kind: 'text', value: ' = ' };
++      if (ch === ':') return { kind: 'text', value: ' : ' };
++      if (ch === '+') return { kind: 'text', value: ' + ' };
++      return { kind: 'text', value: ' − ' };
++    }
++
++    pos++;
++    return { kind: 'text', value: ch };
++  }
++
++  const items: MathNode[] = [];
++  while (pos < s.length) {
++    skipWs();
++    if (pos >= s.length) break;
++    if (s[pos] === '^' || s[pos] === '_') {
++      const isSup = s[pos] === '^';
++      pos++;
++      const arg = parseLatexToAst(readBraced());
++      const prev = items.pop() ?? { kind: 'text', value: '' };
++      if (prev.kind === 'script') {
++        if (isSup) prev.sup = arg;
++        else prev.sub = arg;
++        items.push(prev);
++      } else {
++        items.push({ kind: 'script', base: prev, ...(isSup ? { sup: arg } : { sub: arg }) });
++      }
++      continue;
++    }
++    const atom = readAtom();
++    if (!atom) break;
++    // Compatta '-' unario iniziale o dopo '(', '=', ':', '·', '+' senza spazio prima del numero
++    if (atom.kind === 'text' && atom.value === ' − ') {
++      const prev = items[items.length - 1];
++      const unary =
++        !prev ||
++        (prev.kind === 'text' && /[(=\[:·+−,]\s*$/.test(prev.value)) ||
++        (prev.kind === 'space' && items.length === 1);
++      if (unary) {
++        items.push({ kind: 'text', value: '−' });
++        continue;
++      }
++    }
++    items.push(atom);
++  }
++  return items.length === 1 ? items[0] : { kind: 'row', items };
++}
++
++// ============================================================================
++// 3. Misura e disegno vettoriale dei nodi matematici su pdf-lib
++// ============================================================================
++type BoxMetrics = { width: number; ascent: number; descent: number };
++
++function measureMath(node: MathNode, size: number, bold: boolean, fonts: LoadedFonts): BoxMetrics {
++  switch (node.kind) {
++    case 'text':
++      return {
++        width: measureText(node.value, size, bold, fonts),
++        ascent: size * 0.85,
++        descent: size * 0.25,
++      };
++    case 'space':
++      return { width: size * node.em, ascent: size * 0.5, descent: 0 };
++    case 'row': {
++      let width = 0;
++      let ascent = size * 0.8;
++      let descent = size * 0.22;
++      for (const item of node.items) {
++        const m = measureMath(item, size, bold, fonts);
++        width += m.width;
++        ascent = Math.max(ascent, m.ascent);
++        descent = Math.max(descent, m.descent);
++      }
++      return { width, ascent, descent };
++    }
++    case 'frac': {
++      const subSize = Math.max(8, size * 0.82);
++      const nm = measureMath(node.num, subSize, bold, fonts);
++      const dm = measureMath(node.den, subSize, bold, fonts);
++      const padX = Math.max(2.5, size * 0.2);
++      const gap = Math.max(2, size * 0.16);
++      const axis = size * 0.3;
++      const barW = Math.max(nm.width, dm.width) + padX * 2;
++      const ascent = axis + gap + nm.descent + nm.ascent;
++      const descent = Math.max(size * 0.25, gap + dm.ascent + dm.descent - axis);
++      return { width: barW + size * 0.22, ascent, descent };
++    }
++    case 'sqrt': {
++      const bm = measureMath(node.body, size, bold, fonts);
++      const tickW = size * 0.62;
++      const padRight = size * 0.16;
++      return {
++        width: tickW + bm.width + padRight,
++        ascent: bm.ascent + size * 0.22,
++        descent: bm.descent,
++      };
++    }
++    case 'overline': {
++      const bm = measureMath(node.body, size, bold, fonts);
++      return { width: bm.width, ascent: bm.ascent + size * 0.18, descent: bm.descent };
++    }
++    case 'script': {
++      const bm = measureMath(node.base, size, bold, fonts);
++      const scriptSize = Math.max(7.5, size * 0.68);
++      const supM = node.sup ? measureMath(node.sup, scriptSize, bold, fonts) : null;
++      const subM = node.sub ? measureMath(node.sub, scriptSize, bold, fonts) : null;
++      const extraW = Math.max(supM?.width ?? 0, subM?.width ?? 0);
++      const ascent = Math.max(bm.ascent, supM ? size * 0.42 + supM.ascent : 0);
++      const descent = Math.max(bm.descent, subM ? size * 0.22 + subM.descent : 0);
++      return { width: bm.width + extraW + size * 0.04, ascent, descent };
++    }
++    case 'cases':
++    case 'gathered': {
++      const gap = size * 0.42;
++      const metrics = node.rows.map(r => measureMath(r, size, bold, fonts));
++      const maxW = metrics.reduce((acc, m) => Math.max(acc, m.width), 0);
++      const totalH =
++        metrics.reduce((acc, m) => acc + m.ascent + m.descent, 0) +
++        Math.max(0, metrics.length - 1) * gap;
++      const braceW = node.kind === 'cases' ? size * 0.85 : 0;
++      const midAxis = size * 0.3;
++      return {
++        width: braceW + maxW,
++        ascent: totalH / 2 + midAxis,
++        descent: Math.max(0, totalH / 2 - midAxis),
++      };
++    }
++  }
++}
++
++function drawMath(
++  page: PDFPage,
++  node: MathNode,
++  x: number,
++  yBaseline: number,
++  size: number,
++  bold: boolean,
++  color: ReturnType<typeof rgb>,
++  fonts: LoadedFonts,
++): BoxMetrics {
++  const m = measureMath(node, size, bold, fonts);
++  switch (node.kind) {
++    case 'text':
++      drawSegmentedText(page, node.value, x, yBaseline, size, bold, color, fonts);
++      return m;
++    case 'space':
++      return m;
++    case 'row': {
++      let cx = x;
++      for (const item of node.items) {
++        const im = drawMath(page, item, cx, yBaseline, size, bold, color, fonts);
++        cx += im.width;
++      }
++      return m;
++    }
++    case 'frac': {
++      const subSize = Math.max(8, size * 0.82);
++      const nm = measureMath(node.num, subSize, bold, fonts);
++      const dm = measureMath(node.den, subSize, bold, fonts);
++      const padX = Math.max(2.5, size * 0.2);
++      const gap = Math.max(2, size * 0.16);
++      const axis = size * 0.3;
++      const sideMargin = size * 0.11;
++      const barW = Math.max(nm.width, dm.width) + padX * 2;
++      const barX = x + sideMargin;
++      const barY = yBaseline + axis;
++
++      page.drawLine({
++        start: { x: barX, y: barY },
++        end: { x: barX + barW, y: barY },
++        thickness: Math.max(0.85, size * 0.065),
++        color,
++      });
++
++      const numX = barX + (barW - nm.width) / 2;
++      const numY = barY + gap + nm.descent;
++      drawMath(page, node.num, numX, numY, subSize, bold, color, fonts);
++
++      const denX = barX + (barW - dm.width) / 2;
++      const denY = barY - gap - dm.ascent;
++      drawMath(page, node.den, denX, denY, subSize, bold, color, fonts);
++      return m;
++    }
++    case 'sqrt': {
++      const bm = measureMath(node.body, size, bold, fonts);
++      const tickW = size * 0.62;
++      const topY = yBaseline + bm.ascent + size * 0.14;
++      const botY = yBaseline - bm.descent * 0.4;
++      const midY = yBaseline + bm.ascent * 0.38;
++      const thick = Math.max(0.9, size * 0.07);
++
++      // Segno vettoriale √ + barra vinculum nitida
++      page.drawLine({ start: { x: x + tickW * 0.06, y: midY }, end: { x: x + tickW * 0.26, y: midY + size * 0.05 }, thickness: thick, color });
++      page.drawLine({ start: { x: x + tickW * 0.24, y: midY + size * 0.04 }, end: { x: x + tickW * 0.5, y: botY }, thickness: thick * 1.15, color });
++      page.drawLine({ start: { x: x + tickW * 0.5, y: botY }, end: { x: x + tickW, y: topY }, thickness: thick, color });
++      page.drawLine({ start: { x: x + tickW, y: topY }, end: { x: x + tickW + bm.width + size * 0.1, y: topY }, thickness: thick, color });
++
++      drawMath(page, node.body, x + tickW + size * 0.03, yBaseline, size, bold, color, fonts);
++      return m;
++    }
++    case 'overline': {
++      const bm = drawMath(page, node.body, x, yBaseline, size, bold, color, fonts);
++      const barY = yBaseline + bm.ascent + size * 0.1;
++      page.drawLine({
++        start: { x, y: barY },
++        end: { x: x + bm.width, y: barY },
++        thickness: Math.max(0.8, size * 0.06),
++        color,
++      });
++      return m;
++    }
++    case 'script': {
++      const bm = drawMath(page, node.base, x, yBaseline, size, bold, color, fonts);
++      const scriptSize = Math.max(7.5, size * 0.68);
++      if (node.sup) {
++        drawMath(page, node.sup, x + bm.width + size * 0.02, yBaseline + size * 0.42, scriptSize, bold, color, fonts);
++      }
++      if (node.sub) {
++        drawMath(page, node.sub, x + bm.width + size * 0.02, yBaseline - size * 0.22, scriptSize, bold, color, fonts);
++      }
++      return m;
++    }
++    case 'cases':
++    case 'gathered': {
++      const gap = size * 0.42;
++      const metrics = node.rows.map(r => measureMath(r, size, bold, fonts));
++      const maxW = metrics.reduce((acc, rm) => Math.max(acc, rm.width), 0);
++      const totalH =
++        metrics.reduce((acc, rm) => acc + rm.ascent + rm.descent, 0) +
++        Math.max(0, metrics.length - 1) * gap;
++      const braceW = node.kind === 'cases' ? size * 0.85 : 0;
++      const topY = yBaseline + m.ascent;
++      const botY = topY - totalH;
++
++      if (node.kind === 'cases') {
++        const bx = x + braceW * 0.62;
++        const midY = (topY + botY) / 2;
++        const r = Math.min(6, totalH * 0.15);
++        const thick = Math.max(1.0, size * 0.075);
++        // Graffa sinistra { pulita in 3 tratti
++        page.drawLine({ start: { x: bx + r * 0.55, y: topY - 1 }, end: { x: bx, y: topY - r }, thickness: thick, color });
++        page.drawLine({ start: { x: bx, y: topY - r }, end: { x: bx, y: midY + r * 0.7 }, thickness: thick, color });
++        page.drawLine({ start: { x: bx, y: midY + r * 0.7 }, end: { x: bx - r * 0.65, y: midY }, thickness: thick, color });
++        page.drawLine({ start: { x: bx - r * 0.65, y: midY }, end: { x: bx, y: midY - r * 0.7 }, thickness: thick, color });
++        page.drawLine({ start: { x: bx, y: midY - r * 0.7 }, end: { x: bx, y: botY + r }, thickness: thick, color });
++        page.drawLine({ start: { x: bx, y: botY + r }, end: { x: bx + r * 0.55, y: botY + 1 }, thickness: thick, color });
++      }
++
++      let curTop = topY;
++      for (let i = 0; i < node.rows.length; i++) {
++        const rm = metrics[i];
++        const rowY = curTop - rm.ascent;
++        const rowX = node.kind === 'cases' ? x + braceW : x + (maxW - rm.width) / 2;
++        drawMath(page, node.rows[i], rowX, rowY, size, bold, color, fonts);
++        curTop -= rm.ascent + rm.descent + gap;
++      }
++      return m;
++    }
++  }
++}
++
++// ============================================================================
++// 4. Costruzione del documento PDF completo
++// ============================================================================
++function initialProportionPdfLatex(original: string): string {
++  const parts = original
++    .split(';')
++    .map(p => p.trim())
++    .filter(Boolean);
++  if (parts.length === 2) {
++    return `${equationToLatex(parts[0])} \\quad \\text{con} \\quad ${equationToLatex(parts[1])}`;
++  }
++  return equationToLatex(original);
++}
++
++export function buildProportionPdfFileName(student: PdfStudent): string {
++  const tag = [student.cognome.trim(), student.nome.trim()]
++    .filter(Boolean)
++    .join('-')
++    .replace(/[^a-zA-Z0-9_-]/g, '');
++  return tag ? `Proporzione-${tag}.pdf` : 'Proporzione-svolta.pdf';
++}
++
++export function uint8ArrayToBase64(bytes: Uint8Array): string {
++  const CHUNK = 0x8000;
++  let binary = '';
++  for (let i = 0; i < bytes.length; i += CHUNK) {
++    const slice = bytes.subarray(i, Math.min(i + CHUNK, bytes.length));
++    binary += String.fromCharCode(...slice);
++  }
++  return btoa(binary);
++}
++
++export async function buildProportionPdfBytes(
++  { student, exercise, answers }: ProportionPdfInput,
++  customFonts?: ProportionPdfFontBuffers,
++): Promise<Uint8Array> {
++  const doc = await PDFDocument.create();
++  doc.setTitle('Proporzione svolta — Calcolatrice metacognitiva per proporzioni');
++  doc.setProducer('Calcolatrice metacognitiva per proporzioni');
++  doc.setCreator('Calcolatrice metacognitiva per proporzioni');
++
++  const buffers = customFonts ?? (await loadBrowserFontBuffers());
++  const fonts = await embedFonts(doc, buffers);
++
++  const pages: PDFPage[] = [];
++  let page = doc.addPage([PAGE_W, PAGE_H]);
++  pages.push(page);
++  let y = PAGE_H - MARGIN;
++
++  const newPage = () => {
++    page = doc.addPage([PAGE_W, PAGE_H]);
++    pages.push(page);
++    y = PAGE_H - MARGIN;
++  };
++
++  const ensure = (neededH: number) => {
++    if (y - neededH < MARGIN + 16) newPage();
++  };
++
++  const drawCenteredTextLine = (
++    text: string,
++    size: number,
++    bold: boolean,
++    color: ReturnType<typeof rgb>,
++    lineHeightRatio = 1.5,
++  ) => {
++    const lines = wrapPlainLines(text, CONTENT_W, size, bold, fonts);
++    const stepH = size * lineHeightRatio;
++    for (const line of lines) {
++      ensure(stepH);
++      const w = measureText(line, size, bold, fonts);
++      drawSegmentedText(page, line, MARGIN + (CONTENT_W - w) / 2, y - size * 0.85, size, bold, color, fonts);
++      y -= stepH;
++    }
++  };
++
++  const drawCenteredFormula = (latex: string, baseSize: number, bold: boolean, color: ReturnType<typeof rgb>) => {
++    const ast = parseLatexToAst(latex);
++    let size = baseSize;
++    let m = measureMath(ast, size, bold, fonts);
++    if (m.width > CONTENT_W - 4 && m.width > 0) {
++      size = Math.max(8.5, baseSize * ((CONTENT_W - 4) / m.width));
++      m = measureMath(ast, size, bold, fonts);
++    }
++    const totalH = m.ascent + m.descent;
++    ensure(totalH + 12);
++    const x = MARGIN + Math.max(0, (CONTENT_W - m.width) / 2);
++    const baseline = y - m.ascent;
++    drawMath(page, ast, x, baseline, size, bold, color, fonts);
++    y -= totalH + 14;
++  };
++
++  // --- Intestazione studente e statistiche (identica a equationPdf.ts) ---
++  const completedAnswers = answers.slice(0, exercise.steps.length);
++  const complete = completedAnswers.length === exercise.steps.length;
++  const first = completedAnswers.filter(a => a.attempts === 1 && !a.revealed).length;
++  const hasAutoCompleted = completedAnswers.some(a => a.autoCompleted);
++
++  const studentParts: string[] = [];
++  const fullName = [student.cognome.trim(), student.nome.trim()].filter(Boolean).join(' ');
++  if (fullName) studentParts.push(fullName);
++  if (student.classe.trim()) studentParts.push(`Classe ${student.classe.trim()}`);
++  if (student.data.trim()) studentParts.push(student.data.trim());
++
++  const statsLine = exercise.allowWrongAnswers
++    ? `Modalità senza feedback immediato · Box svolti: ${completedAnswers.length}`
++    : complete && completedAnswers.length && !hasAutoCompleted
++      ? `Risposte giuste al primo colpo: ${first} su ${completedAnswers.length}`
++      : '';
++
++  if (studentParts.length || statsLine) {
++    if (studentParts.length) {
++      drawCenteredTextLine(studentParts.join('   ·   '), 14, true, COLOR_INK, 1.5);
++    }
++    if (statsLine) {
++      drawCenteredTextLine(statsLine, 12.5, false, COLOR_INK, 1.5);
++    }
++    y -= 4;
++    page.drawLine({
++      start: { x: MARGIN, y },
++      end: { x: PAGE_W - MARGIN, y },
++      thickness: 1,
++      color: COLOR_BORDER,
++    });
++    y -= 18;
++  }
++
++  // --- Testo del problema OPPURE proporzione iniziale (MAI entrambi) ---
++  if (exercise.problemText) {
++    const padX = 14;
++    const padY = 10;
++    const labelSize = 11.5;
++    const bodySize = 11.5;
++    const lineH = bodySize * 1.55;
++    const bodyLines = wrapPlainLines(exercise.problemText, CONTENT_W - padX * 2, bodySize, false, fonts);
++    const boxH = padY * 2 + labelSize * 1.5 + bodyLines.length * lineH;
++    ensure(boxH + 14);
++    const boxBottom = y - boxH;
++    page.drawRectangle({
++      x: MARGIN,
++      y: boxBottom,
++      width: CONTENT_W,
++      height: boxH,
++      color: COLOR_PROBLEM_BG,
++      borderColor: COLOR_PROBLEM_BORDER,
++      borderWidth: 1,
++    });
++    let ty = y - padY - labelSize * 0.85;
++    drawSegmentedText(page, 'TESTO DELL’ESERCIZIO:', MARGIN + padX, ty, labelSize, true, COLOR_INK, fonts);
++    ty -= labelSize * 1.5;
++    for (const line of bodyLines) {
++      drawSegmentedText(page, line, MARGIN + padX, ty, bodySize, false, COLOR_INK, fonts);
++      ty -= lineH;
++    }
++    y = boxBottom - 16;
++  } else {
++    drawCenteredFormula(initialProportionPdfLatex(exercise.original), 15, false, COLOR_INK);
++  }
++
++  // --- Passaggi svolti (pillole blu confermate) ---
++  const pills = buildProportionBluePills(exercise, completedAnswers);
++  exercise.steps.slice(0, completedAnswers.length).forEach((_step, index) => {
++    if (!completedAnswers[index]) return;
++    const latex = pills[index];
++    if (latex) {
++      drawCenteredFormula(latex, 15, false, COLOR_INK);
++    }
++  });
++
++  // --- Risultato finale (stesse regole di equationPdf.ts) ---
++  const drawSolutionBlock = (ex: ProportionExercise) => {
++    if (ex.note) {
++      drawCenteredTextLine(ex.note, 13.5, true, COLOR_BROWN, 1.5);
++      return;
++    }
++    if (ex.solutionRows?.length) {
++      for (const row of ex.solutionRows) {
++        drawCenteredFormula(row, 15.5, true, COLOR_BROWN);
++      }
++      return;
++    }
++    const solution = ex.solutionLatex || ex.answerLatex.map((s, i) => `x_${i + 1}=${s}`).join('\\qquad ');
++    drawCenteredFormula(solution, 15.5, true, COLOR_BROWN);
++  };
++
++  if (complete) {
++    y -= 6;
++    if (exercise.allowWrongAnswers) {
++      drawCenteredTextLine('RISULTATO FINALE OTTENUTO DAI CALCOLI INSERITI', 13, true, COLOR_BROWN, 1.5);
++      drawSolutionBlock(exercise);
++      try {
++        const refEx = buildProportion(exercise.original, exercise.selectedProperty);
++        y -= 6;
++        drawCenteredTextLine('SOLUZIONE MATEMATICA DI RIFERIMENTO', 13, true, COLOR_BROWN, 1.5);
++        drawSolutionBlock(refEx);
++      } catch {
++        /* nessun riferimento alternativo */
++      }
++    } else {
++      drawCenteredTextLine('RISULTATO FINALE', 13, true, COLOR_BROWN, 1.5);
++      drawSolutionBlock(exercise);
++    }
++  }
++
++  // --- Numeri di pagina solo su documenti multi-pagina ---
++  if (pages.length > 1) {
++    const footerSize = 9;
++    pages.forEach((p, idx) => {
++      const label = `pagina ${idx + 1} di ${pages.length}`;
++      const w = measureText(label, footerSize, false, fonts);
++      drawSegmentedText(p, label, (PAGE_W - w) / 2, MARGIN - 22, footerSize, false, COLOR_MUTED, fonts);
++    });
++  }
++
++  return doc.save();
++}
+diff --git a/src/routes/api/share-pdf.ts b/src/routes/api/share-pdf.ts
+new file mode 100644
+index 0000000..fb15412
+--- /dev/null
++++ b/src/routes/api/share-pdf.ts
+@@ -0,0 +1,110 @@
++import { createFileRoute } from '@tanstack/react-router';
++import { requireUser } from '@/lib/session.server';
++import { consumeLimit, requestRateKey } from '@/lib/aiRateLimit.server';
++import { saveFile } from '@/lib/storage.server';
++
++const MAX_JSON_BYTES = 3_000_000;
++const MAX_PDF_BYTES = 2_000_000;
++
++function reply(data: unknown, status = 200) {
++  return Response.json(data, {
++    status,
++    headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
++  });
++}
++
++function decodeBase64(b64: string): Uint8Array | null {
++  try {
++    const clean = b64.replace(/\s+/g, '');
++    if (!clean || clean.length > 2_800_000 || !/^[A-Za-z0-9+/=]+$/.test(clean)) return null;
++    const binary = atob(clean);
++    const out = new Uint8Array(binary.length);
++    for (let i = 0; i < binary.length; i++) {
++      out[i] = binary.charCodeAt(i);
++    }
++    return out;
++  } catch {
++    return null;
++  }
++}
++
++function hasPdfMagicHeader(bytes: Uint8Array): boolean {
++  // "%PDF-"
++  return (
++    bytes.length >= 100 &&
++    bytes[0] === 0x25 &&
++    bytes[1] === 0x50 &&
++    bytes[2] === 0x44 &&
++    bytes[3] === 0x46 &&
++    bytes[4] === 0x2d
++  );
++}
++
++function sanitizePdfFileName(raw: unknown): string {
++  const str = typeof raw === 'string' ? raw.trim() : '';
++  const cleaned = str.replace(/[^a-zA-Z0-9._-]/g, '-').replace(/^-+/, '').slice(0, 72);
++  if (!cleaned) return 'Proporzione-svolta.pdf';
++  return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned}.pdf`;
++}
++
++/**
++ * POST /api/share-pdf
++ * Salva su storage cloud un PDF generato dall'app per ottenere un link diretto
++ * da inserire nella composizione email (modello Mappe Matematica e Fisica).
++ * Accetta anche sessioni anonime verificate (compatibile con iframe Blogger)
++ * con rate-limit rigido, limite 2 MB e controllo magic bytes %PDF-.
++ */
++export const Route = createFileRoute('/api/share-pdf')({
++  server: {
++    handlers: {
++      POST: async ({ request }) => {
++        if (Number(request.headers.get('content-length') || '0') > MAX_JSON_BYTES) {
++          return reply({ error: 'Il file PDF supera la dimensione massima consentita (2 MB).' }, 413);
++        }
++        if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
++          return reply({ error: 'Formato della richiesta non valido.' }, 415);
++        }
++
++        let user: Awaited<ReturnType<typeof requireUser>>;
++        try {
++          user = await requireUser({ allowAnonymous: true });
++        } catch {
++          return reply({ error: 'Sessione scaduta. Riprova.' }, 401);
++        }
++
++        try {
++          const limits = await Promise.all([
++            consumeLimit(`pdf-share:user:${user.id}`, { window: 60, max: 12 }),
++            consumeLimit(`pdf-share:${requestRateKey(request)}`, { window: 60, max: 45 }),
++            consumeLimit('pdf-share:global', { window: 60, max: 250 }),
++          ]);
++          if (!limits.every(l => l.allowed)) {
++            return reply({ error: 'Troppe richieste di condivisione PDF. Attendi un momento e riprova.' }, 429);
++          }
++        } catch {
++          return reply({ error: 'Servizio temporaneamente non disponibile. Riprova.' }, 503);
++        }
++
++        const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
++        if (!body || typeof body.pdfBase64 !== 'string') {
++          return reply({ error: 'Contenuto PDF mancante.' }, 400);
++        }
++
++        const bytes = decodeBase64(body.pdfBase64);
++        if (!bytes || bytes.length > MAX_PDF_BYTES || !hasPdfMagicHeader(bytes)) {
++          return reply({ error: 'Il file inviato non è un PDF valido.' }, 400);
++        }
++
++        const fileName = sanitizePdfFileName(body.fileName);
++        try {
++          const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' });
++          const saved = await saveFile(blob, { name: fileName, folder: 'pdf-condivisi' });
++          return reply({ url: saved.url, fileName });
++        } catch (err) {
++          console.error('Upload PDF per email non riuscito:', err);
++          return reply({ error: 'Non riesco a creare il link diretto del PDF in questo momento.' }, 503);
++        }
++      },
++    },
++  },
++});
+diff --git a/src/components/CalculatorPanel.tsx b/src/components/CalculatorPanel.tsx
+new file mode 100644
+index 0000000..8ef74df
+--- /dev/null
++++ b/src/components/CalculatorPanel.tsx
+@@ -0,0 +1,392 @@
++import {
++  useCallback,
++  useEffect,
++  useRef,
++  useState,
++  type CSSProperties,
++  type ReactNode,
++} from 'react';
++import { Calculator, Check, Copy, Mail } from 'lucide-react';
++
++export const DESMOS_URL = 'https://www.desmos.com/scientific?lang=it';
++
++/** Indirizzo email predefinito per l'invio diretto del PDF (modificabile dall'utente). */
++export const DEFAULT_SHARE_EMAIL = 'andrea.centinaro@gmail.com';
++
++/** Verifica che il destinatario inserito sia un indirizzo email valido. */
++export function isEmailDestination(raw: string): boolean {
++  const s = raw.trim().replace(/^mailto:/i, '').trim();
++  if (!s || /^https?:\/\//i.test(s) || s.includes('/')) return false;
++  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.split(/[;,]/)[0]?.trim() || '');
++}
++
++/**
++ * In un iframe auto-alto (Blogger) misura la porzione visibile del viewport
++ * senza alterare `body.style.position`, evitando salti di scroll.
++ */
++function useEmbeddedVisibleRect(open: boolean) {
++  const [rect, setRect] = useState<{ top: number; height: number } | null>(null);
++
++  useEffect(() => {
++    if (!open || typeof window === 'undefined' || window.self === window.top) {
++      setRect(null);
++      return;
++    }
++    const probe = document.createElement('div');
++    probe.setAttribute('aria-hidden', 'true');
++    probe.style.cssText =
++      'position:fixed;inset:0;pointer-events:none;visibility:hidden;z-index:-1;';
++    document.documentElement.appendChild(probe);
++
++    const io = new IntersectionObserver(
++      entries => {
++        const entry = entries[0];
++        if (!entry) return;
++        const ir = entry.intersectionRect;
++        const br = entry.boundingClientRect;
++        if (ir.height >= 120) {
++          setRect({ top: Math.max(0, ir.top - br.top), height: ir.height });
++        }
++      },
++      { threshold: Array.from({ length: 21 }, (_, i) => i / 20) },
++    );
++    io.observe(probe);
++    const interval = window.setInterval(() => {
++      io.unobserve(probe);
++      io.observe(probe);
++    }, 350);
++
++    return () => {
++      window.clearInterval(interval);
++      io.disconnect();
++      probe.remove();
++    };
++  }, [open]);
++
++  return rect;
++}
++
++/**
++ * Finestra modale accessibile condivisa (stesso modello di Mappe Matematica e Fisica):
++ * sfondo scuro solido, card `#faf8f5` opaca e ben contrastata, trap focus Tab,
++ * chiusura ESC / clic esterno / pulsante principale `← TORNA ALL'ESERCIZIO`.
++ */
++export function ReturnModalFrame({
++  open,
++  titleId,
++  descId,
++  ariaLabel,
++  testId,
++  onClose,
++  children,
++}: {
++  open: boolean;
++  titleId: string;
++  descId: string;
++  ariaLabel?: string;
++  testId?: string;
++  onClose: () => void;
++  children: (returnBtnRef: React.RefObject<HTMLButtonElement | null>) => ReactNode;
++}) {
++  const dialogRef = useRef<HTMLDivElement>(null);
++  const returnBtnRef = useRef<HTMLButtonElement | null>(null);
++  const visibleRect = useEmbeddedVisibleRect(open);
++
++  const handleKeyDown = useCallback(
++    (e: KeyboardEvent) => {
++      if (e.key === 'Escape') {
++        e.preventDefault();
++        onClose();
++        return;
++      }
++      if (e.key !== 'Tab' || !dialogRef.current) return;
++      const focusables = Array.from(
++        dialogRef.current.querySelectorAll<HTMLElement>(
++          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
++        ),
++      );
++      if (!focusables.length) return;
++      const first = focusables[0];
++      const last = focusables[focusables.length - 1];
++      const active = document.activeElement as HTMLElement | null;
++      if (e.shiftKey) {
++        if (!active || !dialogRef.current.contains(active) || active === first) {
++          e.preventDefault();
++          last.focus();
++        }
++      } else if (!active || !dialogRef.current.contains(active) || active === last) {
++        e.preventDefault();
++        first.focus();
++      }
++    },
++    [onClose],
++  );
++
++  useEffect(() => {
++    if (!open) return;
++    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
++    window.addEventListener('keydown', handleKeyDown);
++    const t = window.setTimeout(() => {
++      returnBtnRef.current?.focus({ preventScroll: true });
++    }, 40);
++    return () => {
++      window.removeEventListener('keydown', handleKeyDown);
++      window.clearTimeout(t);
++      if (previous && document.contains(previous)) previous.focus();
++    };
++  }, [open, handleKeyDown]);
++
++  if (!open) return null;
++
++  const containerStyle: CSSProperties = visibleRect
++    ? {
++        top: `${Math.round(visibleRect.top)}px`,
++        height: `${Math.round(visibleRect.height)}px`,
++        bottom: 'auto',
++      }
++    : {};
++
++  return (
++    <div
++      className="fixed inset-0 z-[2147483647] flex items-center justify-center p-4"
++      style={{
++        backgroundColor: 'rgba(30, 22, 16, 0.58)',
++        ...containerStyle,
++      }}
++      data-testid={testId}
++      onClick={onClose}
++    >
++      <div
++        ref={dialogRef}
++        role="dialog"
++        aria-modal="true"
++        aria-labelledby={titleId}
++        aria-describedby={descId}
++        aria-label={ariaLabel}
++        onClick={e => e.stopPropagation()}
++        className="equation-widget lf-return-dialog"
++      >
++        <div className="lf-return-inner">{children(returnBtnRef)}</div>
++      </div>
++    </div>
++  );
++}
++
++/**
++ * Pannello CALCOLATRICE SCIENTIFICA — promemoria coordinato dopo l'apertura
++ * di Desmos in una nuova scheda.
++ */
++export default function CalculatorPanel({ onClose }: { onClose: () => void }) {
++  return (
++    <ReturnModalFrame
++      open={true}
++      titleId="calc-return-title"
++      descId="calc-return-desc"
++      ariaLabel="Calcolatrice scientifica aperta in una nuova scheda"
++      testId="calculator-overlay"
++      onClose={onClose}
++    >
++      {returnBtnRef => (
++        <>
++          <div className="lf-return-icon" aria-hidden="true">
++            <Calculator className="h-7 w-7" />
++          </div>
++
++          <h2 id="calc-return-title" className="lf-return-title">
++            CALCOLATRICE SCIENTIFICA APERTA IN UNA NUOVA SCHEDA
++          </h2>
++
++          <p id="calc-return-desc" className="clone-natural lf-return-desc">
++            Quando hai finito con la calcolatrice scientifica, premi il pulsante qui sotto per tornare subito al tuo esercizio.
++          </p>
++
++          <div className="lf-return-actions">
++            <button
++              ref={returnBtnRef}
++              type="button"
++              onClick={onClose}
++              className="clone-button primary lf-return-btn"
++              aria-label="Chiudi il promemoria e torna all'esercizio"
++              data-testid="calculator-close"
++            >
++              ← TORNA ALL&apos;ESERCIZIO
++            </button>
++          </div>
++
++          <div className="lf-return-links">
++            <a
++              href={DESMOS_URL}
++              target="_blank"
++              rel="noopener noreferrer"
++              className="lf-return-link"
++              data-testid="calculator-newtab-link"
++            >
++              RIAPRI LA CALCOLATRICE SCIENTIFICA ↗
++            </a>
++          </div>
++        </>
++      )}
++    </ReturnModalFrame>
++  );
++}
++
++/**
++ * Finestra di rientro mostrata dopo la preparazione dell'email con il PDF finale
++ * dello svolgimento (identica nel funzionamento a Mappe Matematica e Fisica):
++ * offre `COPIA LINK DIRETTO DEL PDF`, `← TORNA ALL'ESERCIZIO` e i due soli link
++ * inferiori `APRI CON GMAIL ↗` e `SCARICA PDF ↓`.
++ */
++export function ShareReturnPanel({
++  open,
++  destination,
++  sharePdfUrl,
++  localPdfUrl,
++  pdfName,
++  gmailUrl,
++  exerciseLabel,
++  onClose,
++}: {
++  open: boolean;
++  destination: string;
++  sharePdfUrl: string | null;
++  localPdfUrl: string | null;
++  pdfName: string;
++  gmailUrl: string;
++  exerciseLabel?: string;
++  onClose: () => void;
++}) {
++  const [copied, setCopied] = useState(false);
++
++  useEffect(() => {
++    if (!open) setCopied(false);
++  }, [open]);
++
++  const copyLink = async () => {
++    if (!sharePdfUrl) return;
++    try {
++      await navigator.clipboard.writeText(sharePdfUrl);
++      setCopied(true);
++      window.setTimeout(() => setCopied(false), 2500);
++    } catch {
++      /* clipboard non disponibile */
++    }
++  };
++
++  return (
++    <ReturnModalFrame
++      open={open}
++      titleId="share-return-title"
++      descId="share-return-desc"
++      testId="share-return-overlay"
++      onClose={onClose}
++    >
++      {returnBtnRef => (
++        <>
++          <div className="lf-return-icon" aria-hidden="true">
++            <Mail className="h-7 w-7" />
++          </div>
++
++          <h2 id="share-return-title" className="lf-return-title">
++            MESSAGGIO EMAIL PRONTO CON IL PDF
++          </h2>
++
++          {exerciseLabel && <span className="lf-return-badge">{exerciseLabel}</span>}
++
++          <p id="share-return-desc" className="clone-natural lf-return-desc">
++            {sharePdfUrl ? (
++              <>
++                È stata aperta la composizione email verso{' '}
++                <strong className="lf-return-dest">
++                  {destination.includes('@') ? (
++                    <>
++                      {destination.slice(0, destination.indexOf('@') + 1)}
++                      <wbr />
++                      {destination.slice(destination.indexOf('@') + 1)}
++                    </>
++                  ) : (
++                    destination
++                  )}
++                </strong>{' '}
++                con il link diretto al PDF dello svolgimento. Quando hai inviato il messaggio premi qui sotto per tornare alla pagina finale.
++              </>
++            ) : (
++              <>
++                È stata aperta la composizione email verso{' '}
++                <strong className="lf-return-dest">
++                  {destination.includes('@') ? (
++                    <>
++                      {destination.slice(0, destination.indexOf('@') + 1)}
++                      <wbr />
++                      {destination.slice(destination.indexOf('@') + 1)}
++                    </>
++                  ) : (
++                    destination
++                  )}
++                </strong>
++                . Puoi scaricare qui sotto il file PDF per allegarlo al messaggio, poi premi il pulsante per tornare alla pagina finale.
++              </>
++            )}
++          </p>
++
++          <div className="lf-return-actions">
++            {sharePdfUrl && (
++              <button
++                type="button"
++                data-testid="copy-pdf-link-btn"
++                onClick={() => void copyLink()}
++                className="clone-button pale lf-return-copy-btn"
++              >
++                {copied ? (
++                  <>
++                    <Check className="h-5 w-5" aria-hidden="true" />
++                    LINK DIRETTO DEL PDF COPIATO
++                  </>
++                ) : (
++                  <>
++                    <Copy className="h-5 w-5" aria-hidden="true" />
++                    COPIA LINK DIRETTO DEL PDF
++                  </>
++                )}
++              </button>
++            )}
++
++            <button
++              ref={returnBtnRef}
++              type="button"
++              data-testid="share-return-btn"
++              onClick={onClose}
++              className="clone-button primary lf-return-btn"
++            >
++              ← TORNA ALL&apos;ESERCIZIO
++            </button>
++          </div>
++
++          <div className="lf-return-links">
++            <a
++              href={gmailUrl}
++              target="_blank"
++              rel="noopener noreferrer"
++              data-testid="share-open-gmail"
++              className="lf-return-link"
++            >
++              APRI CON GMAIL ↗
++            </a>
++
++            {(localPdfUrl || sharePdfUrl) && (
++              <a
++                href={localPdfUrl || sharePdfUrl || '#'}
++                download={pdfName}
++                target="_blank"
++                rel="noopener noreferrer"
++                data-testid="share-download-pdf"
++                className="lf-return-link"
++              >
++                SCARICA PDF ↓
++              </a>
++            )}
++          </div>
++        </>
++      )}
++    </ReturnModalFrame>
++  );
++}

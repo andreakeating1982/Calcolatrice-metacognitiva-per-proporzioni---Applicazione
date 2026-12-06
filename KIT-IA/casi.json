@@ -1,0 +1,22 @@
+{
+  "proporzioni": [
+    {"id":"P1","testo":"3:x=6:8","soluzioni":["4"],"box":3},
+    {"id":"P2","testo":"x:y=3:5;x+y=24","soluzioni":["9","15"],"breve":true},
+    {"id":"P3","testo":"(12-x):x=5:1","soluzioni":["2"],"box":5},
+    {"id":"P4","testo":"x:y=3/4:5/6;x+y=19/10","soluzioni":["9/10","1"],"breve":true},
+    {"id":"P15","testo":"(1+1+x):(2+(1/5+1/2))=((3/4+1/5)+(1/2-1/3)+x):((5/6-1/3)+(1/7+1/2))","soluzioni":["-1021/2180"],"box":15},
+    {"id":"P16","testo":"(1+(1/4+1/5)+x):(2+(1/5+1/2))=((3/4+1/5)+(1/2-1/3)+x):((5/6-1/3)+(1/7+1/2))","soluzioni":["-1901/2180"],"box":16}
+  ],
+  "equazioni": [
+    {"id":"Q1","testo":"2x+3=11","soluzioni":["4"],"breve":true},
+    {"id":"Q2","testo":"3(x-2)=9","soluzioni":["5"],"breve":true},
+    {"id":"Q3","testo":"x^2-5x+6=0","soluzioni":["2","3"],"breve":true},
+    {"id":"Q4","testo":"x^2=9","soluzioni":["-3","3"],"breve":true}
+  ],
+  "espressioni": [
+    {"id":"E1","testo":"2+3*4","soluzioni":["14"],"breve":true},
+    {"id":"E2","testo":"24:4*3","soluzioni":["18"],"breve":true},
+    {"id":"E3","testo":"1/4+7/8-3/4","soluzioni":["3/8"],"breve":true},
+    {"id":"E4","testo":"3a+2a-a","soluzioni":["4a"],"breve":true}
+  ]
+}

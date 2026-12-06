@@ -1,0 +1,1068 @@
+diff --git a/src/components/CalculatorPanel.tsx b/src/components/CalculatorPanel.tsx
+index f808b5d..7b1acf2 100644
+--- a/src/components/CalculatorPanel.tsx
++++ b/src/components/CalculatorPanel.tsx
+@@ -64,7 +64,7 @@ export default function CalculatorPanel({ onClose }: { onClose: () => void }) {
+       className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-4"
+       role="dialog"
+       aria-modal="true"
+-      aria-label="Calcolatrice aperta in una nuova scheda"
++      aria-label="Calcolatrice scientifica aperta in una nuova scheda"
+       data-testid="calculator-overlay"
+     >
+       <div className="w-full max-w-md rounded-2xl bg-[#efebe9] p-6 text-center shadow-2xl lf-dsa">
+@@ -72,12 +72,12 @@ export default function CalculatorPanel({ onClose }: { onClose: () => void }) {
+           🧮
+         </div>
+         <h2 className="mt-2 text-lg font-bold text-primary">
+-          CALCOLATRICE APERTA IN UNA NUOVA SCHEDA
++          CALCOLATRICE SCIENTIFICA APERTA IN UNA NUOVA SCHEDA
+         </h2>
+         {/* (27/10, richiesta utente) testo breve; icona, titolo in grassetto e
+             i due pulsanti restano; il marrone è quello dei pulsanti dell'app */}
+         <p className="mt-3 text-base text-primary">
+-          Quando hai finito con la calcolatrice, premi il pulsante sotto
++          Quando hai finito con la calcolatrice scientifica, premi il pulsante sotto
+         </p>
+         <div className="mt-5 flex flex-col items-center gap-3">
+           <button
+@@ -97,7 +97,7 @@ export default function CalculatorPanel({ onClose }: { onClose: () => void }) {
+             className="text-sm font-bold text-primary underline decoration-primary/60 underline-offset-2 hover:text-primary/80"
+             data-testid="calculator-newtab-link"
+           >
+-            RIAPRI LA CALCOLATRICE ↗
++            RIAPRI LA CALCOLATRICE SCIENTIFICA ↗
+           </a>
+         </div>
+       </div>
+diff --git a/src/components/EquationCanvasAnswer.tsx b/src/components/EquationCanvasAnswer.tsx
+index bc0289d..b2fd859 100644
+--- a/src/components/EquationCanvasAnswer.tsx
++++ b/src/components/EquationCanvasAnswer.tsx
+@@ -1,6 +1,8 @@
+-import { useEffect, useRef, useState } from 'react';
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import { Mic } from 'lucide-react';
+ import { MathDrawCanvas, type Stroke } from '@/components/MathDrawCanvas';
+ import { useMathRecognition } from '@/hooks/useMathRecognition';
++import { useRecorder } from '@/hooks/useRecorder';
+ import { finalizePiece } from '@/lib/recognizePiece';
+ import {
+   canCheckInkMonomial,
+@@ -8,15 +10,18 @@ import {
+   canCheckInkValue,
+   normalizeHandwritingEquation,
+   normalizeInkValue,
++  prefetchHandwritingWithAi,
+   readHandwritingWithAi,
+ } from '@/lib/handwritingInk';
+ import { canCheckInkRule } from '@/lib/proporzioni';
+ import { stripSpuriousFractionMinus } from '@/lib/inkSigns';
+-import { numericAnswer } from '@/lib/equazioni';
++import { aiRequest, warmAiSession } from '@/lib/aiRequest';
++import { spokenBoxAnswer } from '@/lib/spokenEquation';
+ import CalculatorPanel from '@/components/CalculatorPanel';
+ import { MathFormula } from '@/components/EquationMath';
+ import { equationToLatex } from '@/lib/equationNotationLatex';
+ import { keyboardAnswerNotation } from '@/lib/keyboardAnswer';
++import type { InkBias } from '@/lib/handwritingPrompt';
+ 
+ /** Interfaccia della lavagna originale; il controllo resta quello esatto di equazioni.ts. */
+ export default function EquationCanvasAnswer({
+@@ -56,92 +61,209 @@ export default function EquationCanvasAnswer({
+   const [editing, setEditing] = useState(false);
+   const [text, setText] = useState('');
+   const [message, setMessage] = useState('');
+-  const [ambiguousCandidates, setAmbiguousCandidates] = useState<string[]>([]);
+   const [show, setShow] = useState(false);
+   const [calc, setCalc] = useState(false);
+   const [isRecognizing, setIsRecognizing] = useState(false);
++  const [audioPanel, setAudioPanel] = useState(false);
++  const [spoken, setSpoken] = useState('');
++  const [convertingAudio, setConvertingAudio] = useState(false);
++
+   const activeRecognition = useRef(false);
+   const revision = useRef(0);
+   const mounted = useRef(false);
++  const spokenTextareaRef = useRef<HTMLTextAreaElement>(null);
++  const seenAuto = useRef<{ spoken: string } | null>(null);
++
+   const { recognize, isLoading } = useMathRecognition();
++  const audio = useRecorder();
++
+   const busy = isRecognizing || isLoading;
++  const audioBusy = audio.requesting || audio.recording || audio.transcribing || convertingAudio;
+   // Il verificatore monomiale è usato anche per i prodotti di soli numeri;
+   // non chiedere una parte letterale quando il risultato è numerico.
+   const monomialWithLetters = monomial && /[xyzti]/i.test(expected);
+ 
+-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
++  const inkBias: InkBias = ruleMode
++    ? 'equazione'
++    : polynomial
++      ? 'polinomio'
++      : monomial
++        ? 'monomio'
++        : complex
++          ? 'lettera'
++          : 'cifra';
+ 
+-  async function readLocalInk(currentStrokes: Stroke[]): Promise<string> {
+-    const understandable = (value: string) =>
++  const micBlockedInFrame = useMemo(() => {
++    if (typeof window === 'undefined' || typeof document === 'undefined') return false;
++    try {
++      if (window.top === window.self) return false;
++      const doc = document as Document & {
++        permissionsPolicy?: { allowsFeature: (name: string) => boolean };
++        featurePolicy?: { allowsFeature: (name: string) => boolean };
++      };
++      const policy = doc.permissionsPolicy ?? doc.featurePolicy;
++      return policy ? !policy.allowsFeature('microphone') : false;
++    } catch {
++      return false;
++    }
++  }, []);
++
++  useEffect(() => {
++    mounted.current = true;
++    // Pre-riscalda la sessione anonima IA così il primo riconoscimento è immediato.
++    warmAiSession();
++    return () => {
++      mounted.current = false;
++    };
++  }, []);
++
++  useEffect(() => {
++    const el = spokenTextareaRef.current;
++    if (!el) return;
++    el.style.height = 'auto';
++    el.style.height = `${Math.max(76, el.scrollHeight + 4)}px`;
++  }, [spoken, audioPanel]);
++
++  const understandable = useCallback(
++    (value: string) =>
+       ruleMode
+         ? canCheckInkRule(value)
+         : polynomial
+           ? canCheckInkPolynomial(value)
+           : monomial
+             ? canCheckInkMonomial(value)
+-            : canCheckInkValue(value, complex);
++            : canCheckInkValue(value, complex),
++    [ruleMode, polynomial, monomial, complex],
++  );
++
++  const normalizeAnswerText = useCallback(
++    (value: string) =>
++      ruleMode
++        ? normalizeHandwritingEquation(value)
++        : normalizeInkValue(value, complex || monomial || polynomial),
++    [ruleMode, complex, monomial, polynomial],
++  );
++
++  const appendAudio = useCallback(
++    (result: { spoken: string }) => {
++      const recorded = result.spoken.trim();
++      if (!recorded) return;
++      setSpoken(previous => (previous.trim() ? `${previous.trim()} ${recorded}` : recorded));
++      onEdit();
++      setMessage('Audio registrato nello specchietto della trascrizione letteraria.');
++    },
++    [onEdit],
++  );
++
++  useEffect(() => {
++    const result = audio.autoResult;
++    if (!result) {
++      seenAuto.current = null;
++      return;
++    }
++    if (seenAuto.current !== result) {
++      seenAuto.current = result;
++      appendAudio(result);
++    }
++  }, [audio.autoResult, appendAudio]);
++
++  async function toggleMicrophone() {
++    if (audio.requesting || audio.transcribing || convertingAudio) return;
++    if (audio.recording) {
++      const result = await audio.stopAndTranscribe();
++      if (result) appendAudio(result);
++    } else {
++      await audio.start();
++    }
++  }
++
++  async function insertSpokenIntoBox() {
++    const rawSpoken = spoken.trim();
++    if (!rawSpoken || audioBusy) return;
++    setMessage('');
++
++    const localRaw = spokenBoxAnswer(rawSpoken);
++    let candidate = localRaw ? normalizeAnswerText(localRaw) : '';
++
++    if (!candidate || !understandable(candidate)) {
++      setConvertingAudio(true);
++      setMessage('CONVERSIONE DEL DETTATO IN NOTAZIONE MATEMATICA…');
++      try {
++        const res = await aiRequest(
++          '/api/ai/parse-spoken',
++          { spoken: rawSpoken },
++          AbortSignal.timeout(20_000),
++        );
++        const json = (await res.json().catch(() => ({}))) as { notation?: string };
++        if (res.ok && typeof json.notation === 'string' && json.notation.trim()) {
++          const aiCandidate = normalizeAnswerText(json.notation.trim());
++          if (aiCandidate && !aiCandidate.includes('?')) {
++            candidate = aiCandidate;
++          }
++        }
++      } catch {
++        /* fallback al testo locale già convertito */
++      } finally {
++        if (mounted.current) setConvertingAudio(false);
++      }
++    }
++
++    if (!mounted.current) return;
++    const finalValue = candidate || rawSpoken;
++    revision.current += 1;
++    setText(finalValue);
++    setEditing(true);
++    setSpoken('');
++    setAudioPanel(false);
++    audio.reset();
++    onEdit();
++    setMessage('Soluzione inserita dalla dettatura vocale: controlla e premi OK per confermare.');
++  }
++
++  async function readLocalInk(currentStrokes: Stroke[]): Promise<string> {
+     const local = async (mode: 'expression' | 'number') => {
+       const result = await recognize(currentStrokes, mode);
+       const piece = finalizePiece(result, currentStrokes);
+       const stripped = stripSpuriousFractionMinus(piece, currentStrokes);
+-      return ruleMode
+-        ? normalizeHandwritingEquation(stripped)
+-        : normalizeInkValue(stripped, complex || monomial || polynomial);
++      return normalizeAnswerText(stripped);
+     };
+     let out = await local('expression');
+-    if (!ruleMode && !complex && !monomial && !polynomial && !understandable(out)) out = await local('number');
++    if (!ruleMode && !complex && !monomial && !polynomial && !understandable(out)) {
++      out = await local('number');
++    }
+     return out;
+   }
+ 
++  function primeRecognition() {
++    if (!strokes.length || activeRecognition.current || busy) return;
++    prefetchHandwritingWithAi(strokes, inkBias);
++  }
++
+   async function recognizeAnswer() {
+     if (!strokes.length || activeRecognition.current || isLoading) return;
+     activeRecognition.current = true;
+     const startRevision = revision.current;
+     const stillCurrent = () => mounted.current && revision.current === startRevision;
+-    const understandable = (value: string) =>
+-      ruleMode
+-        ? canCheckInkRule(value)
+-        : polynomial
+-          ? canCheckInkPolynomial(value)
+-          : monomial
+-            ? canCheckInkMonomial(value)
+-            : canCheckInkValue(value, complex);
+-    setAmbiguousCandidates([]);
+     setIsRecognizing(true);
+     setMessage('RICONOSCIMENTO IN CORSO…');
+     try {
+-      // Come nell'originale: prima IA visiva sui soli tratti, senza nomi,
+-      // esercizio o risposta attesa. Nei box numerici confrontiamo anche il
+-      // lettore ONNX locale (senza mai guardare expected!) per distinguere
+-      // una lettura dubbia della grafia da un vero errore di calcolo.
+-      const localCrossPromise = !ruleMode && !complex && !monomial && !polynomial
+-        ? Promise.race([
+-            readLocalInk(strokes).catch(() => ''),
+-            new Promise<string>(resolve => setTimeout(() => resolve(''), 6000)),
+-          ])
+-        : Promise.resolve('');
+-      const ai = await readHandwritingWithAi(
+-        strokes,
+-        ruleMode ? 'equazione' : polynomial ? 'polinomio' : monomial ? 'monomio' : complex ? 'lettera' : 'cifra',
+-      );
++      // Prima IA visiva veloce (senza nomi, esercizio o risposta attesa) senza
++      // bloccare il thread principale con ONNX; il modello ONNX locale entra in
++      // gioco solo se l'IA non è disponibile o non riesce a leggere.
++      const ai = await readHandwritingWithAi(strokes, inkBias);
+       if (!stillCurrent()) return;
+       let raw = '';
+       if (ai.status === 'ok') {
+-        raw = ruleMode
+-          ? normalizeHandwritingEquation(ai.text)
+-          : normalizeInkValue(ai.text, complex || monomial || polynomial);
+-        if (understandable(raw) && !ruleMode && !complex && !monomial && !polynomial) {
+-          const localCandidate = await localCrossPromise;
++        raw = normalizeAnswerText(ai.text);
++        if (!understandable(raw)) {
++          const localFallback = await readLocalInk(strokes).catch(() => '');
+           if (!stillCurrent()) return;
+-          if (localCandidate && understandable(localCandidate) && numericAnswer(raw, localCandidate) !== 'correct') {
+-            setText(raw);
+-            setAmbiguousCandidates([raw, localCandidate]);
+-            setMessage(`Lettura incerta della grafia (ho letto «${raw}» oppure «${localCandidate}»): scegli ciò che avevi scritto oppure correggi da tastiera, senza contare il tentativo.`);
+-            return;
++          if (localFallback && understandable(localFallback)) {
++            raw = localFallback;
+           }
+         }
+       } else if (ai.status === 'uncertain') {
+-        setMessage('Non riesco a leggere con sicurezza. Riprova oppure usa la tastiera.');
++        setMessage('Non riesco a leggere con sicurezza. Riprova oppure usa la tastiera o il microfono.');
+         return;
+       } else {
+         setMessage('IA non disponibile: uso il riconoscimento locale…');
+@@ -150,99 +272,382 @@ export default function EquationCanvasAnswer({
+       }
+       if (!stillCurrent()) return;
+       if (!understandable(raw)) {
+-        setMessage('Non riesco a leggere con sicurezza. Riprova oppure usa la tastiera.');
++        setMessage('Non riesco a leggere con sicurezza. Riprova oppure usa la tastiera o il microfono.');
+         return;
+       }
+       setMessage('');
+       setText(raw);
+       onTry(raw, 'ink'); // il motore esatto, non l'IA, giudica la risposta
+     } catch {
+-      if (stillCurrent()) setMessage('Riconoscimento non disponibile. Riprova oppure usa la tastiera.');
++      if (stillCurrent()) setMessage('Riconoscimento non disponibile. Riprova oppure usa la tastiera o il microfono.');
+     } finally {
+       activeRecognition.current = false;
+       if (mounted.current) setIsRecognizing(false);
+     }
+   }
++
+   function changeText(value: string) {
+     revision.current += 1;
+     setText(value);
+-    setAmbiguousCandidates([]);
+     setMessage('');
+     onEdit();
+   }
+-  function chooseCandidate(candidate: string) {
+-    setAmbiguousCandidates([]);
+-    setMessage('');
+-    setText(candidate);
+-    onTry(candidate, 'ink');
+-  }
++
+   function toggleSolution() {
+     // Blocca subito la lettura se viene nascosto il contenuto letto.
+     window.dispatchEvent(new Event('ascolto:contenuto-cambiato'));
+     if (!show) onReveal();
+     setShow(v => !v);
+   }
++
+   function completeAll() {
+     window.dispatchEvent(new Event('ascolto:contenuto-cambiato'));
++    audio.reset();
+     onCompleteAll?.();
+   }
+-  return <div className="clone-answer" data-testid={`risposta-box-${index}`}>
+-    <span className="clone-answer-label">INSERISCI IL RISULTATO:</span>
+-    {complex && <p className="clone-small">Per l’unità immaginaria usa la lettera i. Esempio: 1+2*i.</p>}
+-    {monomialWithLetters && <p className="clone-small">Scrivi il monomio completo, con il coefficiente e la parte letterale.</p>}
+-    {polynomial && <p className="clone-small">Scrivi il polinomio completo, con tutti i termini e i loro segni.</p>}
+-    <div className="clone-answer-canvas">
+-      <MathDrawCanvas strokes={strokes} onStrokesChange={next => { revision.current += 1; setStrokes(next); setAmbiguousCandidates([]); setMessage(''); onEdit(); }}
+-        tool={eraser ? 'erase' : 'write'} className="border-0 rounded-none shadow-none ring-0"
+-        disabled={busy} hideWatermark onReady={() => setReady(true)} />
+-    </div>
+-    <div className="clone-answer-tools">
+-      <button type="button" className="clone-button primary clone-recognize" onClick={() => void recognizeAnswer()}
+-        disabled={!strokes.length || busy || !ready}>{busy ? 'RICONOSCIMENTO…' : 'RICONOSCI'}</button>
+-      {(strokes.length > 0 || eraser) && <button type="button" className="clone-button pale" aria-pressed={eraser} disabled={busy}
+-        onClick={() => setEraser(v => !v)}>{eraser ? '✕ ESCI GOMMA' : 'GOMMA'}</button>}
+-      {strokes.length > 0 && <button type="button" className="clone-button pale" disabled={busy} onClick={() => { revision.current += 1; setStrokes([]); setEraser(false); setAmbiguousCandidates([]); setMessage(''); onEdit(); }}>CANCELLA</button>}
+-    </div>
+-    {ambiguousCandidates.length === 2 && <div className="clone-answer-tools" role="group" aria-label="Conferma lettura della scrittura a mano">
+-      {ambiguousCandidates.map(candidate => (
+-        <button key={candidate} type="button" className="clone-button pale compact" onClick={() => chooseCandidate(candidate)}>
+-          AVEVO SCRITTO «{candidate}»
++
++  return (
++    <div className="clone-answer" data-testid={`risposta-box-${index}`}>
++      <span className="clone-answer-label">INSERISCI IL RISULTATO:</span>
++      {complex && <p className="clone-small">Per l’unità immaginaria usa la lettera i. Esempio: 1+2*i.</p>}
++      {monomialWithLetters && <p className="clone-small">Scrivi il monomio completo, con il coefficiente e la parte letterale.</p>}
++      {polynomial && <p className="clone-small">Scrivi il polinomio completo, con tutti i termini e i loro segni.</p>}
++      <div className="clone-answer-canvas">
++        <MathDrawCanvas
++          strokes={strokes}
++          onStrokesChange={next => {
++            revision.current += 1;
++            setStrokes(next);
++            setMessage('');
++            onEdit();
++          }}
++          tool={eraser ? 'erase' : 'write'}
++          className="border-0 rounded-none shadow-none ring-0"
++          disabled={busy}
++          hideWatermark
++          onReady={() => setReady(true)}
++        />
++      </div>
++      <div className="clone-answer-tools">
++        <button
++          type="button"
++          className="clone-button primary clone-recognize"
++          onPointerEnter={primeRecognition}
++          onPointerDown={primeRecognition}
++          onClick={() => void recognizeAnswer()}
++          disabled={!strokes.length || busy || !ready}
++        >
++          {busy ? 'RICONOSCIMENTO…' : 'RICONOSCI'}
+         </button>
+-      ))}
+-      <button type="button" className="clone-button pale compact" onClick={() => { setAmbiguousCandidates([]); setMessage(''); setEditing(true); }}>
+-        ✎ AVEVO SCRITTO UN ALTRO VALORE
+-      </button>
+-    </div>}
+-    {canRefundInkAttempt && onRefundInkAttempt && !editing && <div className="clone-answer-tools">
+-      <button type="button" className="clone-button pale compact" onClick={() => { onRefundInkAttempt(); setEditing(true); }}>
+-        ✎ AVEVO SCRITTO UN ALTRO VALORE
+-      </button>
+-    </div>}
+-    {editing ? <>
+-      <div className="clone-keyboard-row">
+-        <input autoFocus type="text" value={text} disabled={busy} onChange={e => changeText(e.target.value)}
+-          onKeyDown={e => { if (e.key === 'Enter') onTry(text, 'keyboard'); if (e.key === 'Escape') setEditing(false); }}
+-          placeholder={inputPlaceholder ? inputPlaceholder : polynomial ? 'Tutti i termini del polinomio' : monomialWithLetters ? 'Coefficiente e parte letterale' : complex ? 'Esempio: 1+2*i' : 'Esempio: 8/3'} aria-label="Digita il valore da tastiera" autoComplete="off" />
+-        <button type="button" className="clone-button primary compact" disabled={busy} onClick={() => onTry(text, 'keyboard')}>OK</button>
+-        <button type="button" className="clone-button pale compact" aria-label="Chiudi il campo tastiera" disabled={busy} onClick={() => setEditing(false)}>✕</button>
+-        {!freeMode && <button type="button" className="clone-button primary compact" disabled={busy} aria-expanded={show} aria-controls={`soluzione-${index}`} onClick={toggleSolution}>{show ? 'NASCONDI SOLUZIONE' : 'MOSTRA SOLUZIONE'}</button>}
+-        {!freeMode && onCompleteAll && <button type="button" className="clone-button primary compact" data-testid="completa-esercizio" disabled={busy} onClick={completeAll}>COMPLETA ESERCIZIO</button>}
++        {(strokes.length > 0 || eraser) && (
++          <button
++            type="button"
++            className="clone-button pale"
++            aria-pressed={eraser}
++            disabled={busy}
++            onClick={() => setEraser(v => !v)}
++          >
++            {eraser ? '✕ ESCI GOMMA' : 'GOMMA'}
++          </button>
++        )}
++        {strokes.length > 0 && (
++          <button
++            type="button"
++            className="clone-button pale"
++            disabled={busy}
++            onClick={() => {
++              revision.current += 1;
++              setStrokes([]);
++              setEraser(false);
++              setMessage('');
++              onEdit();
++            }}
++          >
++            CANCELLA
++          </button>
++        )}
+       </div>
+-      <a className="clone-keyboard-guide" href="/guida-notazioni-matematiche.pdf" download="Guida alla conversione delle notazioni matematiche.pdf">▸ ISTRUZIONI PER SCRIVERE DA TASTIERA</a>
+-    </> : <div className="clone-answer-actions">
+-      <button type="button" className="clone-button primary compact" disabled={busy} onClick={() => setEditing(true)}>✎ DIGITA IL VALORE</button>
+-      <button type="button" className="clone-button primary compact" data-testid="calculator-open" aria-haspopup="dialog" onClick={() => {
+-        window.open('https://www.desmos.com/scientific?lang=it', '_blank', 'noopener,noreferrer'); setCalc(true);
+-      }}>🧮 CALCOLATRICE</button>
+-      {!freeMode && <button type="button" className="clone-button primary compact" data-testid="mostra-soluzione" disabled={busy} aria-expanded={show} aria-controls={`soluzione-${index}`} onClick={toggleSolution}>{show ? 'NASCONDI SOLUZIONE' : 'MOSTRA SOLUZIONE'}</button>}
+-      {!freeMode && onCompleteAll && <button type="button" className="clone-button primary compact" data-testid="completa-esercizio" disabled={busy} onClick={completeAll}>COMPLETA ESERCIZIO</button>}
+-    </div>}
+-    {!freeMode && show && <div id={`soluzione-${index}`} className="clone-solution" role="region" aria-label="Soluzione e notazione da tastiera" data-testid="soluzione-calcolatrice" tabIndex={0}>
+-      <div className="clone-solution-math"><MathFormula latex={equationToLatex(expected)}/></div>
+-      <div className="clone-solution-keyboard"><span>DA TASTIERA: </span><span data-testid="soluzione-da-tastiera">{keyboardAnswerNotation(expected)}</span></div>
+-    </div>}
+-    <p className="clone-status" role="status" aria-live="polite">{message}</p>
+-    {calc && <CalculatorPanel onClose={() => setCalc(false)} />}
+-  </div>;
+-}
++      {canRefundInkAttempt && onRefundInkAttempt && !editing && (
++        <div className="clone-answer-tools">
++          <button
++            type="button"
++            className="clone-button pale compact"
++            onClick={() => {
++              onRefundInkAttempt();
++              setEditing(true);
++            }}
++          >
++            ✎ AVEVO SCRITTO UN ALTRO VALORE
++          </button>
++        </div>
++      )}
++      {editing ? (
++        <>
++          <div className="clone-keyboard-row">
++            <input
++              autoFocus
++              type="text"
++              value={text}
++              disabled={busy}
++              onChange={e => changeText(e.target.value)}
++              onKeyDown={e => {
++                if (e.key === 'Enter') onTry(text, 'keyboard');
++                if (e.key === 'Escape') setEditing(false);
++              }}
++              placeholder={
++                inputPlaceholder
++                  ? inputPlaceholder
++                  : polynomial
++                    ? 'Tutti i termini del polinomio'
++                    : monomialWithLetters
++                      ? 'Coefficiente e parte letterale'
++                      : complex
++                        ? 'Esempio: 1+2*i'
++                        : 'Esempio: 8/3'
++              }
++              aria-label="Digita il valore da tastiera"
++              autoComplete="off"
++            />
++            <button
++              type="button"
++              className="clone-button primary compact"
++              disabled={busy}
++              onClick={() => onTry(text, 'keyboard')}
++            >
++              OK
++            </button>
++            <button
++              type="button"
++              className="clone-button pale compact"
++              aria-label="Chiudi il campo tastiera"
++              disabled={busy}
++              onClick={() => setEditing(false)}
++            >
++              ✕
++            </button>
++            {!freeMode && (
++              <button
++                type="button"
++                className="clone-button primary compact"
++                disabled={busy}
++                aria-expanded={show}
++                aria-controls={`soluzione-${index}`}
++                onClick={toggleSolution}
++              >
++                {show ? 'NASCONDI SOLUZIONE' : 'MOSTRA SOLUZIONE'}
++              </button>
++            )}
++            {!freeMode && onCompleteAll && (
++              <button
++                type="button"
++                className="clone-button primary compact"
++                data-testid="completa-esercizio"
++                disabled={busy}
++                onClick={completeAll}
++              >
++                COMPLETA ESERCIZIO
++              </button>
++            )}
++          </div>
++          <a
++            className="clone-keyboard-guide"
++            href="/guida-notazioni-matematiche.pdf"
++            download="Guida alla conversione delle notazioni matematiche.pdf"
++          >
++            ▸ ISTRUZIONI PER SCRIVERE DA TASTIERA
++          </a>
++        </>
++      ) : (
++        <div className="clone-answer-actions">
++          <button
++            type="button"
++            className="clone-button primary compact"
++            data-testid={`digita-valore-box-${index}`}
++            disabled={busy}
++            onClick={() => setEditing(true)}
++          >
++            ✎ DIGITA IL VALORE
++          </button>
++          <button
++            type="button"
++            className="clone-button primary compact"
++            data-testid={`pulsante-dettatura-box-${index}`}
++            aria-expanded={audioPanel}
++            aria-controls={`pannello-audio-box-${index}`}
++            disabled={busy || convertingAudio}
++            onClick={() => {
++              audio.reset();
++              setAudioPanel(v => !v);
++              setMessage('');
++              onEdit();
++            }}
++          >
++            <Mic size={16} aria-hidden="true" />
++            {audioPanel ? 'CHIUDI DETTATURA VOCALE' : 'DETTATURA VOCALE'}
++          </button>
++          <button
++            type="button"
++            className="clone-button primary compact"
++            data-testid="calculator-open"
++            aria-haspopup="dialog"
++            onClick={() => {
++              window.open('https://www.desmos.com/scientific?lang=it', '_blank', 'noopener,noreferrer');
++              setCalc(true);
++            }}
++          >
++            🧮 CALCOLATRICE SCIENTIFICA
++          </button>
++          {!freeMode && (
++            <button
++              type="button"
++              className="clone-button primary compact"
++              data-testid="mostra-soluzione"
++              disabled={busy}
++              aria-expanded={show}
++              aria-controls={`soluzione-${index}`}
++              onClick={toggleSolution}
++            >
++              {show ? 'NASCONDI SOLUZIONE' : 'MOSTRA SOLUZIONE'}
++            </button>
++          )}
++          {!freeMode && onCompleteAll && (
++            <button
++              type="button"
++              className="clone-button primary compact"
++              data-testid="completa-esercizio"
++              disabled={busy}
++              onClick={completeAll}
++            >
++              COMPLETA ESERCIZIO
++            </button>
++          )}
++        </div>
++      )}
++      {!freeMode && show && (
++        <div
++          id={`soluzione-${index}`}
++          className="clone-solution"
++          role="region"
++          aria-label="Soluzione e notazione da tastiera"
++          data-testid="soluzione-calcolatrice"
++          tabIndex={0}
++        >
++          <div className="clone-solution-math">
++            <MathFormula latex={equationToLatex(expected)} />
++          </div>
++          <div className="clone-solution-keyboard">
++            <span>DA TASTIERA: </span>
++            <span data-testid="soluzione-da-tastiera">{keyboardAnswerNotation(expected)}</span>
++          </div>
++        </div>
++      )}
++
++      {/* Pannello DETTATURA VOCALE del box (identico alla pagina 2), aperto dal pulsante accanto a DIGITA IL VALORE */}
++      {audioPanel && (
++        <div className="clone-box-mic-section" data-testid={`sezione-microfono-box-${index}`}>
++          <section
++            className="clone-audio-panel clone-box-audio-panel"
++            id={`pannello-audio-box-${index}`}
++            data-testid={`pannello-dettatura-box-${index}`}
++            aria-label={`Dettatura vocale per il box ${index}`}
++          >
++            <div className="clone-mic-row">
++              <button
++                type="button"
++                data-testid={`pulsante-microfono-box-${index}`}
++                className={'clone-mic ' + (audio.recording ? 'recording' : '')}
++                aria-pressed={audio.recording}
++                aria-label={audio.recording ? 'Ferma la registrazione e trascrivi' : 'Inizia a registrare dal microfono'}
++                disabled={audio.requesting || audio.transcribing || convertingAudio}
++                onClick={() => void toggleMicrophone()}
++              >
++                <Mic size={28} aria-hidden="true" />
++              </button>
++              <div>
++                <p role="status">
++                  {audio.requesting
++                    ? 'ATTENDO IL PERMESSO DEL MICROFONO…'
++                    : audio.transcribing
++                      ? 'L’IA STA TRASCRIVENDO IL DETTATO…'
++                      : convertingAudio
++                        ? 'PREPARO LA SOLUZIONE NEL BOX…'
++                        : audio.recording
++                          ? 'REGISTRAZIONE IN CORSO: PARLA NEL MICROFONO, POI RIPREMI PER TERMINARE'
++                          : 'PREMI IL MICROFONO, DETTA LA SOLUZIONE E RIPREMI QUANDO HAI FINITO'}
++                </p>
++                {audio.recording && (
++                  <p className="clone-small">
++                    {audio.elapsed} s / {audio.maxSeconds} s — poi la registrazione si ferma da sola
++                  </p>
++                )}
++              </div>
++            </div>
++
++            {audio.error && (
++              <div className="clone-input-error" data-testid={`errore-microfono-box-${index}`} role="alert">
++                {audio.error}
++              </div>
++            )}
++
++            {micBlockedInFrame && (
++              <p className="clone-mic-frame-warning" role="alert">
++                Il microfono è bloccato dai permessi della cornice esterna.{' '}
++                <a href={typeof window !== 'undefined' ? window.location.href : '/'} target="_blank" rel="noopener noreferrer">
++                  Apri l’app in una nuova scheda
++                </a>{' '}
++                per usare la dettatura vocale.
++              </p>
++            )}
+ 
++            <div className="clone-audio-box" data-testid={`box-trascrizione-letteraria-${index}`}>
++              <label htmlFor={`trascrizione-letteraria-box-${index}`} className="clone-box-label">
++                TRASCRIZIONE LETTERARIA
++              </label>
++              <textarea
++                ref={spokenTextareaRef}
++                id={`trascrizione-letteraria-box-${index}`}
++                data-testid={`trascrizione-letteraria-box-${index}`}
++                className="clone-spoken-readonly"
++                aria-label="Trascrizione letteraria di quanto registrato dal microfono"
++                readOnly
++                rows={3}
++                value={spoken}
++                placeholder="Qui comparirà quanto registrato dal microfono."
++              />
++              <div className="clone-audio-actions">
++                <button
++                  type="button"
++                  data-testid={`inserisci-dettato-box-${index}`}
++                  className="clone-button primary compact"
++                  disabled={!spoken.trim() || audioBusy}
++                  onClick={() => void insertSpokenIntoBox()}
++                >
++                  ✓ INSERISCI NEL BOX
++                </button>
++                <button
++                  type="button"
++                  data-testid={`cancella-dettato-box-${index}`}
++                  className="clone-button danger compact"
++                  disabled={(!spoken.trim() && !audio.error) || audioBusy}
++                  onClick={() => {
++                    audio.reset();
++                    setSpoken('');
++                    setMessage('');
++                    onEdit();
++                  }}
++                >
++                  CANCELLA
++                </button>
++              </div>
++            </div>
++          </section>
++        </div>
++      )}
++
++      <p className="clone-status" role="status" aria-live="polite">
++        {message}
++      </p>
++      {calc && <CalculatorPanel onClose={() => setCalc(false)} />}
++    </div>
++  );
++}
+diff --git a/src/lib/spokenEquation.ts b/src/lib/spokenEquation.ts
+index 496e87d..5d34658 100644
+--- a/src/lib/spokenEquation.ts
++++ b/src/lib/spokenEquation.ts
+@@ -1,40 +1,267 @@
+-/** Trascrizione locale limitata per dettato di proporzioni: non indovina parole sconosciute.
+- * Lo studente controlla sempre il risultato prima di costruire l'esercizio. */
+-export function spokenEquation(spoken: string): string {
+-  let text = spoken.toLocaleLowerCase('it-IT');
++/** Trascrizione locale per dettato di proporzioni e soluzioni nei box:
++ * converte numeri italiani (0–9999), frazioni parlate («tre quarti», «un mezzo»,
++ * «diciannove decimi»), radici, potenze, parentesi, segni e rapporti («sta a», «come»).
++ * Lo studente controlla sempre il risultato prima di confermare. */
++
++const UNITS: Record<string, number> = {
++  zero: 0,
++  un: 1,
++  uno: 1,
++  una: 1,
++  due: 2,
++  tre: 3,
++  tré: 3,
++  quattro: 4,
++  cinque: 5,
++  sei: 6,
++  sette: 7,
++  otto: 8,
++  nove: 9,
++};
++
++const TEENS: Record<string, number> = {
++  dieci: 10,
++  undici: 11,
++  dodici: 12,
++  tredici: 13,
++  quattordici: 14,
++  quindici: 15,
++  sedici: 16,
++  diciassette: 17,
++  diciotto: 18,
++  diciannove: 19,
++};
++
++const TENS: Record<string, number> = {
++  venti: 20,
++  vent: 20,
++  trenta: 30,
++  trent: 30,
++  quaranta: 40,
++  quarant: 40,
++  cinquanta: 50,
++  cinquant: 50,
++  sessanta: 60,
++  sessant: 60,
++  settanta: 70,
++  settant: 70,
++  ottanta: 80,
++  ottant: 80,
++  novanta: 90,
++  novant: 90,
++};
++
++/** Converte un singolo numero italiano scritto in lettere (0–9999) in intero, o null. */
++function parseItalianCardinalWord(raw: string): number | null {
++  const w = raw
++    .toLocaleLowerCase('it-IT')
++    .replace(/tré/g, 'tre')
++    .trim();
++  if (!w) return null;
++  if (w in UNITS) return UNITS[w];
++  if (w in TEENS) return TEENS[w];
++  if (w === 'cento') return 100;
++  if (w === 'mille') return 1000;
++
++  let rest = w;
++  let total = 0;
++
++  // Migliaia: duemila, tremila, ...
++  const milaMatch = rest.match(/^(due|tre|quattro|cinque|sei|sette|otto|nove)mila(.*)$/);
++  if (milaMatch) {
++    total += UNITS[milaMatch[1]] * 1000;
++    rest = milaMatch[2];
++    if (!rest) return total;
++  } else if (rest.startsWith('mille') && rest.length > 5) {
++    total += 1000;
++    rest = rest.slice(5);
++  }
++
++  // Centinaia: cento..., duecento..., novecento...
++  const centoMatch = rest.match(/^(due|tre|quattro|cinque|sei|sette|otto|nove)?cento(.*)$/);
++  if (centoMatch) {
++    const mult = centoMatch[1] ? UNITS[centoMatch[1]] : 1;
++    total += mult * 100;
++    rest = centoMatch[2];
++    if (!rest) return total;
++  }
++
++  if (rest in UNITS) return total + UNITS[rest];
++  if (rest in TEENS) return total + TEENS[rest];
++
++  // Decine + eventuali unità (es. venti, ventuno, ventitre, trentacinque, quarantotto)
++  const tensKeys = Object.keys(TENS).sort((a, b) => b.length - a.length);
++  for (const tk of tensKeys) {
++    if (rest === tk && tk.length > 4) return total + TENS[tk];
++    if (rest.startsWith(tk)) {
++      const tail = rest.slice(tk.length);
++      if (!tail) return tk.endsWith('a') || tk.endsWith('i') ? total + TENS[tk] : null;
++      if (tail in UNITS && UNITS[tail] >= 1 && UNITS[tail] <= 9) {
++        return total + TENS[tk] + UNITS[tail];
++      }
++    }
++  }
++  return null;
++}
++
++const FRACTION_DENOMINATORS: Record<string, string> = {
++  mezzo: '2',
++  mezzi: '2',
++  mezza: '2',
++  mezze: '2',
++  terzo: '3',
++  terzi: '3',
++  quarto: '4',
++  quarti: '4',
++  quinto: '5',
++  quinti: '5',
++  sesto: '6',
++  sesti: '6',
++  settimo: '7',
++  settimi: '7',
++  ottavo: '8',
++  ottavi: '8',
++  nono: '9',
++  noni: '9',
++  decimo: '10',
++  decimi: '10',
++  undicesimo: '11',
++  undicesimi: '11',
++  dodicesimo: '12',
++  dodicesimi: '12',
++  tredicesimo: '13',
++  tredicesimi: '13',
++  quattordicesimo: '14',
++  quattordicesimi: '14',
++  quindicesimo: '15',
++  quindicesimi: '15',
++  sedicesimo: '16',
++  sedicesimi: '16',
++  diciassettesimo: '17',
++  diciassettesimi: '17',
++  diciottesimo: '18',
++  diciottesimi: '18',
++  diciannovesimo: '19',
++  diciannovesimi: '19',
++  ventesimo: '20',
++  ventesimi: '20',
++  ventiquattresimo: '24',
++  ventiquattresimi: '24',
++  venticinquesimo: '25',
++  venticinquesimi: '25',
++  trentesimo: '30',
++  trentesimi: '30',
++  quarantesimo: '40',
++  quarantesimi: '40',
++  cinquantesimo: '50',
++  cinquantesimi: '50',
++  sessantesimo: '60',
++  sessantesimi: '60',
++  centesimo: '100',
++  centesimi: '100',
++};
++
++function replaceItalianNumbers(input: string): string {
++  return input.replace(/(?<![\p{L}\p{N}_])[\p{L}]+(?![\p{L}\p{N}_])/gu, word => {
++    // Non convertire l'articolo "un" se seguito da parola non matematica (ma "un mezzo" viene gestito prima)
++    if (word === 'un') return word;
++    const n = parseItalianCardinalWord(word);
++    return n !== null ? String(n) : word;
++  });
++}
++
++function replaceSpokenFractions(input: string): string {
++  const denomAlt = Object.keys(FRACTION_DENOMINATORS).join('|');
++  // Es. "un mezzo", "tre quarti", "19 decimi", "x mezzi", "ventitré decimi"
++  const re = new RegExp(`(?<![\\p{L}\\p{N}_])(un|[\\p{L}]+|\\d+)\\s+(${denomAlt})(?![\\p{L}\\p{N}_])`, 'giu');
++  return input.replace(re, (full, rawNum: string, rawDen: string) => {
++    const den = FRACTION_DENOMINATORS[rawDen.toLocaleLowerCase('it-IT')];
++    if (!den) return full;
++    if (/^\d+$/.test(rawNum)) return `${rawNum}/${den}`;
++    if (/^[xyzabct]$/i.test(rawNum)) return `${rawNum.toLowerCase()}/${den}`;
++    const numVal = parseItalianCardinalWord(rawNum);
++    if (numVal !== null) return `${numVal}/${den}`;
++    return full;
++  });
++}
++
++function applyCommonMathRules(spoken: string): string {
++  let text = spoken
++    .toLocaleLowerCase('it-IT')
++    .replace(/[−–—]/g, '-')
++    .replace(/÷/g, ':')
++    .replace(/×/g, '*')
++    // Rimuove punteggiatura finale di frase da trascrizione vocale (es. "Dodici." -> "Dodici")
++    .replace(/[.!?]+$/g, '')
++    .replace(/(\d)\.(?=\s|$)/g, '$1')
++    .trim();
++
++  // Frazioni parlate ("tre quarti", "un mezzo", "diciannove decimi") PRIMA dei numeri singoli
++  text = replaceSpokenFractions(text);
++
++  // Numeri cardinali italiani (0-9999)
++  text = replaceItalianNumbers(text);
++
++  // Riapplica frazioni parlate nel caso il numeratore fosse già stato convertito
++  text = replaceSpokenFractions(text);
++
++  // Radici parlate DOPO frazioni e numeri (così "radice quadrata di due terzi" -> "sqrt(2/3)")
++  text = text.replace(/\bradice\s+quadrata\s+di\s+([^\s,;=.]+)/gi, 'sqrt($1)');
++  text = text.replace(/\bradice\s+di\s+([^\s,;=.]+)/gi, 'sqrt($1)');
++
+   const rules: Array<[RegExp, string]> = [
+     [/\b(?:punto e virgola|con somma|con differenza|sapendo che)\b/gi, ';'],
+     [/\bsta\s+a(?:d)?\b/gi, ':'],
+     [/\bcome\b/gi, '='],
+-    [/\b(?:aperta parentesi|parentesi aperta|apri parentesi)\b/gi, '('],
+-    [/\b(?:chiusa parentesi|parentesi chiusa|chiudi parentesi)\b/gi, ')'],
+-    [/\b(?:elevato|elevata) alla seconda\b|\b(?:alla seconda|al quadrato)\b/gi, '^2'],
+-    [/\b(?:elevato|elevata) alla terza\b|\b(?:alla terza|al cubo)\b/gi, '^3'],
+-    [/\b(?:elevato|elevata) alla quarta\b|\balla quarta\b/gi, '^4'],
++    [/\b(?:aperta\s+parentesi\s+tonda|aperta\s+tonda|aperta\s+parentesi|parentesi\s+aperta|apri\s+parentesi)\b/gi, '('],
++    [/\b(?:chiusa\s+parentesi\s+tonda|chiusa\s+tonda|chiusa\s+parentesi|parentesi\s+chiusa|chiudi\s+parentesi)\b/gi, ')'],
++    [/\b(?:aperta\s+parentesi\s+quadra|aperta\s+quadra|apri\s+quadra)\b/gi, '['],
++    [/\b(?:chiusa\s+parentesi\s+quadra|chiusa\s+quadra|chiudi\s+quadra)\b/gi, ']'],
++    [/\b(?:elevato|elevata)\s+alla\s+seconda\b|\b(?:alla\s+seconda|al\s+quadrato)\b/gi, '^2'],
++    [/\b(?:elevato|elevata)\s+alla\s+terza\b|\b(?:alla\s+terza|al\s+cubo)\b/gi, '^3'],
++    [/\b(?:elevato|elevata)\s+alla\s+quarta\b|\balla\s+quarta\b/gi, '^4'],
++    [/\b(?:elevato|elevata)\s+alla\s+quinta\b|\balla\s+quinta\b/gi, '^5'],
++    [/\b(?:elevato|elevata)\s+(?:a|alla)\s+(-?\d+)\b/gi, '^$1'],
+     [/\buguale(?:\s+a)?\b/gi, '='],
+     [/\bdiviso(?:\s+per)?\b/gi, ':'],
+-    [/\bfratto\b/gi, '/'],
++    [/\b(?:fratto|su)\b/gi, '/'],
+     [/\bper\b/gi, '*'],
+     [/(?<![\p{L}\p{N}_])più(?![\p{L}\p{N}_])/giu, '+'],
+     [/\bmeno\b/gi, '-'],
+     [/\bvirgola\b/gi, ','],
+     [/\b(?:ics|ix)\b/gi, 'x'],
+-    [/\b(?:ipsilon|ipsilonne)\b/gi, 'y'],
++    [/\b(?:ipsilon|ipsilonne|ypsilon)\b/gi, 'y'],
++    [/\bzeta\b/gi, 'z'],
+   ];
+-  const numbers: Record<string, string> = {
+-    zero: '0', uno: '1', una: '1', due: '2', tre: '3', quattro: '4', cinque: '5', sei: '6',
+-    sette: '7', otto: '8', nove: '9', dieci: '10', undici: '11', dodici: '12', tredici: '13',
+-    quattordici: '14', quindici: '15', sedici: '16', diciassette: '17', diciotto: '18',
+-    diciannove: '19', venti: '20', ventuno: '21', ventidue: '22', ventiquattro: '24',
+-    venticinque: '25', trenta: '30', quaranta: '40', cinquanta: '50', cento: '100',
+-  };
+-  for (const [pattern, replacement] of rules) text = text.replace(pattern, replacement);
+-  text = text.replace(
+-    /\b(zero|uno|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|quindici|sedici|diciassette|diciotto|diciannove|venti|ventuno|ventidue|ventiquattro|venticinque|trenta|quaranta|cinquanta|cento)\b/gi,
+-    n => numbers[n.toLowerCase()] ?? n,
+-  );
++
++  for (const [pattern, replacement] of rules) {
++    text = text.replace(pattern, replacement);
++  }
++  return text;
++}
++
++export function spokenEquation(spoken: string): string {
++  let text = applyCommonMathRules(spoken);
+   // Se compaiono due uguaglianze separate da «con» o «e» (es. x:y=3:5 con x+y=24), usa «;»
+   text = text.replace(/(=\s*[^;=]+?)\s+\b(?:con|e)\b\s+(?=[^;=]+=[^;=]+)/gi, '$1;');
+   // Non concatenare due numeri dettati separatamente: servono verifica e correzione.
+   return text.replace(/(\d)\s+(?=\d)/g, '$1?').replace(/\s+/g, '');
+ }
++
++/** Converte il dettato vocale di un singolo box di Pagina 3 (numero, frazione,
++ * decimale, radice, monomio, polinomio o applicazione di proprietà) in notazione
++ * matematica lineare da inserire nel campo del box. */
++export function spokenBoxAnswer(spoken: string): string {
++  const cleaned = spoken
++    .trim()
++    .replace(/^(?:il\s+risultato\s+è|risultato|fa|uguale\s+a|è)\s+/i, '')
++    .trim();
++  if (!cleaned) return '';
++  let text = applyCommonMathRules(cleaned);
++  // Se nella radice c'era un numero scritto in lettere già convertito, sistema eventuali spazi
++  text = text.replace(/sqrt\(\s*([^)]+)\s*\)/g, 'sqrt($1)');
++  // Rimuove eventuali punti/virgole finali residui (es. "12," -> "12")
++  text = text.replace(/[.,;!?]+$/g, '');
++  // Se ci sono due cifre separate solo da uno spazio senza operatore in mezzo, non incollarle alla cieca
++  return text.replace(/(\d)\s+(?=\d)/g, '$1 ').replace(/\s*([+\-*/:=^(),[\]])\s*/g, '$1').replace(/\s+/g, '');
++}

@@ -1,0 +1,233 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "katex/dist/katex.min.css";
+@import "./photo-crop.css";
+@import "./clone-widget.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  --primary: var(--color-blue-700);
+  --primary-foreground: var(--color-blue-50);
+  --sidebar-primary: var(--color-blue-600);
+  --sidebar-primary-foreground: var(--color-blue-50);
+  --chart-1: var(--color-blue-300);
+  --chart-2: var(--color-blue-500);
+  --chart-3: var(--color-blue-600);
+  --chart-4: var(--color-blue-700);
+  --chart-5: var(--color-blue-800);
+  --radius: 0.65rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.235 0.015 65);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.235 0.015 65);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.235 0.015 65);
+  --secondary: oklch(0.98 0.001 286.375);
+  --secondary-foreground: oklch(0.4 0.015 65);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --accent: oklch(0.967 0.001 286.375);
+  --accent-foreground: oklch(0.141 0.005 285.823);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.92 0.004 286.32);
+  --input: oklch(0.92 0.004 286.32);
+  --ring: oklch(0.623 0.214 259.815);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.235 0.015 65);
+  --sidebar-accent: oklch(0.967 0.001 286.375);
+  --sidebar-accent-foreground: oklch(0.141 0.005 285.823);
+  --sidebar-border: oklch(0.92 0.004 286.32);
+  --sidebar-ring: oklch(0.623 0.214 259.815);
+}
+
+.dark {
+  --primary: var(--color-blue-700);
+  --primary-foreground: var(--color-blue-50);
+  --sidebar-primary: var(--color-blue-500);
+  --sidebar-primary-foreground: var(--color-blue-50);
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.85 0.005 65);
+  --card: oklch(0.21 0.006 285.885);
+  --card-foreground: oklch(0.85 0.005 65);
+  --popover: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.85 0.005 65);
+  --secondary: oklch(0.24 0.006 286.033);
+  --secondary-foreground: oklch(0.7 0.005 65);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground: oklch(0.92 0.005 65);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.488 0.243 264.376);
+  --chart-1: var(--color-blue-300);
+  --chart-2: var(--color-blue-500);
+  --chart-3: var(--color-blue-600);
+  --chart-4: var(--color-blue-700);
+  --chart-5: var(--color-blue-800);
+  --sidebar: oklch(0.21 0.006 285.885);
+  --sidebar-foreground: oklch(0.85 0.005 65);
+  --sidebar-accent: oklch(0.274 0.006 286.033);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.488 0.243 264.376);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    @apply cursor-pointer;
+  }
+}
+
+@layer components {
+  /**
+   * Custom container utility that centers content and adds responsive padding.
+   *
+   * This overrides Tailwind's default container behavior to:
+   * - Auto-center content (mx-auto)
+   * - Add responsive horizontal padding
+   * - Set max-width for large screens
+   *
+   * Usage: <div className="container">...</div>
+   *
+   * For custom widths, use max-w-* utilities directly:
+   * <div className="max-w-6xl mx-auto px-4">...</div>
+   */
+  .container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem; /* 16px - mobile padding */
+    padding-right: 1rem;
+  }
+
+  .flex {
+    min-height: 0;
+    min-width: 0;
+  }
+
+  @media (min-width: 640px) {
+    .container {
+      padding-left: 1.5rem; /* 24px - tablet padding */
+      padding-right: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .container {
+      padding-left: 2rem; /* 32px - desktop padding */
+      padding-right: 2rem;
+      max-width: 1280px; /* Standard content width */
+    }
+  }
+}
+
+
+/* Widget equazioni: palette e font dell'app sorgente. */
+@font-face{font-family:OpenDyslexic;src:url('/fonts/OpenDyslexic-Regular-v2.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:OpenDyslexic;src:url('/fonts/OpenDyslexic-Bold-v2.woff2') format('woff2');font-style:normal;font-weight:700;font-display:swap}
+:root{--background:oklch(95.5% .015 85);--foreground:oklch(26% .025 55);--card:oklch(99% .005 85);--card-foreground:oklch(26% .025 55);--primary:oklch(55% .115 42);--primary-foreground:oklch(99% 0 0);--secondary:oklch(93.5% .012 85);--secondary-foreground:oklch(35% .02 55);--muted:oklch(94% .01 85);--muted-foreground:oklch(48% .02 55);--destructive:oklch(55% .18 25);--destructive-foreground:oklch(99% 0 0);--border:oklch(88% .008 85);--input:oklch(88% .008 85);--ring:oklch(55% .115 42)}
+html{font-size:16px}body{font-family:OpenDyslexic,Cambria,Georgia,serif;background:var(--background);color:var(--foreground);line-height:var(--lf-lh,1.65)}button,input{font:inherit}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #b71c1c;outline-offset:2px}button:disabled{opacity:.55;cursor:not-allowed}
+.equation-main{padding:16px 16px 48px}.welcome-main{padding-top:16px}.welcome-card{width:min(100%,400px);margin:auto;padding:22px;background:#faf8f5;border:1px solid #e5e0d8;border-radius:20px;box-shadow:0 8px 25px #2b242110;text-align:center}.book-icon{display:inline-flex;align-items:center;justify-content:center;width:45px;height:45px;background:#f0e5df;color:#8b3a1a;border-radius:12px;margin-bottom:12px}.welcome-card h1{font-size:1rem;line-height:1.55;letter-spacing:.025em;font-weight:700}.welcome-sub{font-size:.67rem;color:#6d5f56;margin:3px 0 15px;letter-spacing:.025em}.welcome-sub span{color:#8b3a1a;font-weight:bold}.student-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}.student-grid input{width:100%;min-width:0;text-align:center;background:#faf8f5;border:1px solid #d6cec4;border-radius:10px;padding:10px 6px;font-size:.8rem}.enter-btn{width:100%;background:#b8846a;color:#fff;border:0;border-radius:10px;padding:11px;font-size:.82rem;font-weight:bold;letter-spacing:.05em}
+.work-panel{width:min(100%,640px);margin:auto}.screen-title{text-align:center;margin-bottom:16px}.screen-title h1{font-size:1.16rem;font-weight:bold;margin:0}.screen-title p{color:#6d5f56;font-size:.8rem;margin:4px 0}.mode-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:0 0 12px}.mode-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:68px;border:1px solid #d8cabc;border-radius:12px;background:#fbf8f2;color:#594438;font-size:.7rem;font-weight:bold}.mode-btn.selected{border:2px solid #9e5d43;background:#f2e7de;color:#73371f}.input-panel,.step-card,.result-card{background:#faf8f5;border:1px solid #e5ded5;border-radius:16px;padding:20px;box-shadow:0 5px 18px #2b242108}.input-panel p{font-size:.85rem;margin:0 0 13px}.notation-label{display:block;margin-top:15px;font-size:.76rem;letter-spacing:.04em;font-weight:bold}.notation-input,.answer-row input{width:100%;min-width:0;border:1px solid #cabeb2;border-radius:10px;background:#fff;padding:12px;font-size:1rem;color:#2e2118}.hint-small{font-size:.71rem!important;color:#65594f;margin:6px 0 10px!important}.symbol-row{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}.symbol-row button{min-width:40px;min-height:40px;padding:6px;border:1px solid #ded1c5;border-radius:8px;background:#f5eee5;color:#463329;font-size:.8rem}.equation-preview,.original-equation{background:#f6efe4;border:1px solid #e5d8c9;border-radius:12px;text-align:center;padding:12px;margin:14px 0}.equation-preview>span,.original-equation>span{display:block;font-size:.67rem;font-weight:bold;letter-spacing:.07em;color:#765b48}.formula-scroll{max-width:100%;overflow:auto;padding:5px 1px;font-size:1.25rem}.math-content{display:inline-block;white-space:nowrap}.input-error,.feedback{color:#9b2723;font-size:.78rem}.primary-btn,.secondary-btn,.outline-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;padding:10px 14px;min-height:43px;font-size:.76rem;line-height:1.35;font-weight:bold;letter-spacing:.025em}.primary-btn{background:#8b3a1a;border:1px solid #8b3a1a;color:white}.secondary-btn{background:#eee2d5;border:1px solid #d7c5b6;color:#5a3826}.outline-btn{background:#fff;border:1px solid #bd9f8b;color:#743f2a}.full-btn{width:100%;margin-top:10px}.scope-details{font-size:.75rem;color:#5d4c40;margin:16px 3px}.scope-details summary{cursor:pointer;text-decoration:underline}.scope-details p{padding:8px 0}.back-btn{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:#6d4634;padding:8px 0;font-size:.75rem;font-weight:bold}.upload-label{cursor:pointer}.upload-label input{position:absolute;opacity:0;width:1px;height:1px}.small{font-size:.75rem!important;color:#65594f}.draw-tools,.step-actions,.bottom-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.draw-area{width:100%;height:170px;border:1px solid #cabeb2;border-radius:10px;overflow:hidden;margin:10px 0}.draw-area>div{height:100%}.math-grid-pattern{background-color:#fff;background-image:linear-gradient(#eee8df 1px,transparent 1px),linear-gradient(90deg,#eee8df 1px,transparent 1px);background-size:20px 20px}
+.exercise-title{margin-bottom:8px}.original-equation{margin:0 0 16px}.progress-caption{display:flex;justify-content:space-between;gap:8px;font-size:.7rem;color:#665345;margin-bottom:5px}.progress-track{height:7px;background:#e8ddd1;border-radius:10px;margin-bottom:15px;overflow:hidden}.progress-track div{height:100%;background:#b8846a;transition:width .2s}.student-print{display:none}.step-card{margin-bottom:13px}.step-card.done{background:#f7f8f0;border-color:#cdd9c2}.step-heading{display:flex;align-items:center;gap:9px}.step-heading h3{font-size:.93rem;line-height:1.4;margin:0;font-weight:bold}.step-count{display:grid;place-items:center;border-radius:50%;width:27px;height:27px;flex-shrink:0;background:#f0e2d5;color:#804020;font-size:.75rem;font-weight:bold}.done-label{margin-left:auto;font-size:.62rem;color:#3d663b}.step-prompt{font-size:.82rem;margin:12px 0}.formula-reminder{background:#f0e8dd;border-left:3px solid #b8846a;border-radius:5px;padding:9px 12px;margin:10px 0 14px}.formula-reminder>span{font-size:.66rem;color:#6b5143;font-weight:bold}.formula-reminder .formula-scroll{font-size:1.15rem}.answer-row label{display:block;font-size:.73rem;font-weight:bold;margin-bottom:5px}.answer-completed{font-size:.8rem;margin:10px 0 0}.choice-list{display:grid;gap:7px}.choice-btn{text-align:left;background:#fff;border:1px solid #d9cec3;border-radius:9px;padding:10px;font-size:.78rem}.choice-btn.selected{border:2px solid #8b3a1a;background:#f3e8df}.reveal{font-size:.78rem;background:#edf1f6;border-radius:8px;padding:10px;overflow:auto}.feedback:empty{display:none}.result-card{text-align:center;border-color:#c6d7bf;background:#f5faf1;margin:15px 0}.result-card h2{font-size:1rem;font-weight:bold}.result-card p{font-size:.8rem}.bottom-actions{justify-content:space-between;margin:16px 0}.lf-ruler-band{display:none;pointer-events:none;position:fixed;left:0;width:100%;height:2.8rem;border-top:2px solid #7d391c;border-bottom:2px solid #7d391c;background:#ffffad50;z-index:1000}.lf-ruler .lf-ruler-band{display:block}.lf-hc body{background:#000;color:#fff}.lf-hc .work-panel,.lf-hc .screen-title p{color:#fff}.lf-hc .welcome-card,.lf-hc .input-panel,.lf-hc .step-card,.lf-hc .result-card,.lf-hc .original-equation{background:#111;color:#fff;border:2px solid #fff}.lf-hc .step-card p,.lf-hc .hint-small{color:#fff}.lf-hc .scope-details{color:#fff}.lf-hc .screen-title h1{color:#fff}
+@media(max-width:440px){.equation-main{padding:12px 10px 36px}.welcome-card{padding:20px 16px}.mode-grid{gap:5px}.mode-btn{font-size:.62rem}.input-panel,.step-card,.result-card{padding:15px}.bottom-actions>*{flex:1}.step-actions>*{flex:1}.done-label{font-size:.55rem}}
+@media print{@page{size:A4;margin:15mm}body{background:#fff;color:#000}.equation-main{padding:0}.work-panel{width:100%}.student-print{display:block;margin:10px 0;font-size:.8rem}.step-card,.result-card,.original-equation{break-inside:avoid;box-shadow:none}.progress-caption,.progress-track,.bottom-actions,[role=toolbar],.scope-details,.step-actions,.feedback,.reveal,.hint-small,.lf-ruler-band{display:none!important}.exercise-title .book-icon{display:none}.exercise-title{margin:0}.step-card{margin:7px 0;padding:10px}.step-prompt{margin:6px 0}}
+
+
+
+/* La regola globale button{font:inherit} non deve annullare le dimensioni
+   dell'originale: la toolbar usa testo 11px, pur mantenendo bersagli tattili. */
+[role="toolbar"] button{position:relative;z-index:1;font-family:inherit;font-size:11px;font-weight:700;line-height:inherit;text-transform:uppercase}
+/* Sul desktop le righe sono contenitori logici senza impatto sul layout.
+   Sul telefono ricreano la disposizione della foto: 2, 2 e Ascolto centrato. */
+.clone-toolbar-row{display:contents}
+/* I comandi visibili mantengono le dimensioni di 24px dell'app Espressioni;
+   una piccola area trasparente estende il tocco senza ingrandire i pulsanti. */
+.enter-btn{background:#864727}
+.student-grid input::placeholder,.notation-input::placeholder,.answer-row input::placeholder{color:#766b61;opacity:1}
+@media (max-width:600px),(pointer:coarse){
+  .clone-access-toolbar button::before{content:"";position:absolute;inset:-5px -3px}
+}
+@media (max-width:600px){
+  .clone-access-toolbar{width:calc(100% - 16px);max-width:calc(100% - 16px);flex-direction:column;flex-wrap:nowrap;gap:6px;padding:8px 10px}
+  .clone-toolbar-row{display:flex;align-items:center;justify-content:center;gap:6px;max-width:100%}
+}
+/* A 320px le etichette si compattano appena per conservare la disposizione
+   a due righe di coppie più Ascolto, senza cambiare le dimensioni dei tasti. */
+@media (max-width:360px){
+  .clone-toolbar-row>[role="group"]{gap:3px;padding:4px 3px}
+  .clone-toolbar-row .clone-toolbar-label{gap:3px;font-size:9px;letter-spacing:.025em}
+  .clone-toolbar-row .clone-toolbar-label svg{width:11px;height:11px}
+  .clone-toolbar-row .clone-toolbar-percent{min-width:34px}
+}
+
+
+
+.step-prompt,.screen-title p,.input-panel p{line-height:var(--lf-lh,1.65)}
+@media(max-width:360px){.step-actions,.bottom-actions{flex-direction:column;align-items:stretch}.step-actions>*,.bottom-actions>*{width:100%}}
+
+
+
+.help-actions{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px;margin:8px 0}.help-actions .outline-btn{font-size:.68rem;min-height:40px}.calculator summary{cursor:pointer;list-style:none;background:#fff;border:1px solid #bd9f8b;border-radius:10px;color:#743f2a;padding:10px 14px;min-height:40px;font-size:.68rem;font-weight:bold}.calculator-content{padding:12px;background:#f2e9de;border-radius:9px;margin-top:5px;font-size:.75rem}.calculator-content label{display:block}.calculator-content input{max-width:100%;border:1px solid #cabeb2;border-radius:8px;background:white;padding:8px;margin:7px 0}.calculator-content p{overflow-wrap:anywhere}.answer-feedback{font-size:.67rem;color:#45613b;margin:3px 0 0}@media print{.step-card.active,.help-actions{display:none!important}.answer-feedback{display:block}}
+
+
+.notation-label{margin-bottom:6px}
+

@@ -1,0 +1,5 @@
+/*
+  Permissions-Policy: microphone=*
+
+/fonts/*
+  Access-Control-Allow-Origin: *

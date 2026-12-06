@@ -1,0 +1,195 @@
+diff --git a/cornice-dinamica/embed-proporzioni-dedicata.html b/cornice-dinamica/embed-proporzioni-dedicata.html
+index 5d4dece..9b2b3a0 100644
+--- a/cornice-dinamica/embed-proporzioni-dedicata.html
++++ b/cornice-dinamica/embed-proporzioni-dedicata.html
+@@ -1,8 +1,8 @@
+ <!-- ============================================================
+-     CORNICE DINAMICA — WIDGET METACOGNITIVO PER IL CALCOLO DI PROPORZIONI (embed DEDICATO · v4 impermeabile + anti-loop + anti-tremolio)
++     CORNICE DINAMICA — CALCOLATRICE METACOGNITIVA PER PROPORZIONI (embed DEDICATO · v4 impermeabile + anti-loop + anti-tremolio)
+      ------------------------------------------------------------
+-     ⭐ Versione DEDICATA: serve SOLO il Widget Metacognitivo per il
+-        Calcolo di Proporzioni. L'app accompagna lo studente nei passaggi,
++     ⭐ Versione DEDICATA: serve SOLO la Calcolatrice Metacognitiva per
++        Proporzioni. L'app accompagna lo studente nei passaggi,
+         con scrittura a mano e quaderno PDF, senza anticipare le risposte.
+         Nessun riuso per altre app: URL, colori, font e testi sono
+         fissi e allineati a quest'app.
+@@ -52,13 +52,19 @@
+         pagina: ogni istanza resta indipendente (impermeabile).
+      ============================================================ -->
+ <style>
++  /* ⚠️ NOME FAMIGLIA DEDICATO (OpenDyslexicProporzioniCornice, non «OpenDyslexic»):
++     il post del blog avvolge il testo in font-family: OpenDyslexic — se la
++     cornice dichiarasse il nome generico, il font (CORS-friendly su jsdelivr)
++     si caricherebbe per TUTTA la pagina e il post diverrebbe «sproporzionato»
++     (testo più grande e spaziato degli altri post). Con il nome dedicato la
++     famiglia esiste SOLO dentro la cornice, come nel Codice 16 originale. */
+   @font-face {
+-    font-family: 'OpenDyslexic';
++    font-family: 'OpenDyslexicProporzioniCornice';
+     src: local('OpenDyslexic'), url('https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5/files/opendyslexic-latin-400-normal.woff2') format('woff2');
+     font-weight: 400; font-style: normal; font-display: swap;
+   }
+   @font-face {
+-    font-family: 'OpenDyslexic';
++    font-family: 'OpenDyslexicProporzioniCornice';
+     src: local('OpenDyslexic Bold'), local('OpenDyslexic-Bold'), url('https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5/files/opendyslexic-latin-700-normal.woff2') format('woff2');
+     font-weight: 700; font-style: normal; font-display: swap;
+   }
+@@ -80,7 +86,7 @@
+     border: 1px solid var(--lf-bordo);
+     border-radius: 16px;
+     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+-    font-family: 'OpenDyslexic', 'Cambria', 'Times New Roman', Georgia, serif;
++    font-family: 'OpenDyslexicProporzioniCornice', 'Cambria', 'Times New Roman', Georgia, serif;
+     margin: 0 auto;
+     max-width: 800px;
+     overflow: hidden;
+@@ -221,7 +227,13 @@
+     width: 1px;
+   }
+ 
+-  /* ---------- Schermo intero ---------- */
++  /* ---------- Schermo intero ----------
++     FIX «area di scrittura tagliata»: l'iframe conserva l'altezza INLINE
++     inviata dall'app (tutto il contenuto) e la cornice a schermo intero
++     SCORRE intera, con testata fissa. Prima l'iframe era bloccato al
++     viewport (height:100%) e l'app, dentro, teneva le aree di lavoro a
++     640 px: la zona dove lo studente scrive restava tagliata in fondo
++     con una barra di scorrimento interna quasi invisibile.          */
+   .lf-cornice:fullscreen,
+   .lf-cornice:-webkit-full-screen {
+     background: var(--lf-carta);
+@@ -234,10 +246,21 @@
+     overflow: auto;
+     width: 100vw;
+   }
++  .lf-cornice:fullscreen .lf-testata,
++  .lf-cornice:-webkit-full-screen .lf-testata {
++    background: var(--lf-carta);
++    position: sticky;
++    top: 0;
++    z-index: 20;
++  }
+   .lf-cornice:fullscreen .lf-iframe,
+   .lf-cornice:-webkit-full-screen .lf-iframe {
+-    flex: 1;
+-    height: 100% !important;
++    /* flex-basis auto = usa l'altezza INLINE dell'app (tutto il contenuto);
++       grow riempie lo schermo con le pagine corte; shrink 0 non la
++       schiaccia mai. Il flusso resta tutto visibile scorrendo nella
++       cornice a schermo intero.                                     */
++    flex: 1 0 auto;
++    width: 100% !important;
+   }
+ 
+   /* ---------- Mobile ---------- */
+@@ -288,7 +311,7 @@
+ 
+ <div class="lf-cornice">
+   <div class="lf-testata">
+-    <p class="lf-titolo">WIDGET METACOGNITIVO PER IL CALCOLO DI PROPORZIONI</p>
++    <p class="lf-titolo">CALCOLATRICE METACOGNITIVA PER PROPORZIONI</p>
+     <div class="lf-controlli">
+       <button class="lf-btn lf-full" type="button" aria-label="Apri a schermo intero" title="Apri a schermo intero">
+         <!-- Un solo path, chiuso esplicitamente: Blogger non lo annida né perde i quattro angoli. -->
+@@ -314,14 +337,14 @@
+     <button class="lf-retry" type="button" hidden>Riprova</button>
+   </div>
+ 
+-  <iframe class="lf-iframe" title="Widget metacognitivo per il calcolo di proporzioni — app in cornice" src="about:blank" allow="microphone"></iframe>
++  <iframe class="lf-iframe" title="Calcolatrice metacognitiva per proporzioni — app in cornice" src="about:blank" allow="microphone"></iframe>
+ </div>
+ 
+ <script>
+   (function () {
+     'use strict';
+ 
+-    /* ================= ⚙️ CONFIGURAZIONE — DEDICATA al Widget Metacognitivo per il Calcolo di Proporzioni ================= */
++    /* ================= ⚙️ CONFIGURAZIONE — DEDICATA alla Calcolatrice Metacognitiva per Proporzioni ================= */
+     var APP_URL = 'https://widget-metacognitivo-proporzioni.easy-peasy.site/';
+     /* ============================================================================================= */
+ 
+@@ -566,5 +589,24 @@
+       }
+     });
+ 
++    /* ---------- Notifica lo stato «schermo intero» all'app ----------
++       L'app, dentro l'iframe, NON può vedere :fullscreen del documento
++       esterno: glielo diciamo con un messaggio dedicato. Con la classe
++       lf-fullscreen l'app libera le aree di lavoro dal limite di 640 px,
++       così la zona dove lo studente scrive resta COMPLETAMENTE visibile
++       (l'intera cornice a schermo intero scorre). Il ping forza inoltre
++       una rimisura immediata dell'altezza alla nuova larghezza.       */
++    function notificaFullscreen() {
++      var fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement;
++      var attivo = fsEl === cornice;
++      try {
++        iframe.contentWindow.postMessage({ type: 'labvisivo:fullscreen', active: attivo, cornice: token }, '*');
++      } catch (err) { /* iframe non ancora pronto: il ping qui sotto recupera */ }
++      setTimeout(ping, 120);
++    }
++    document.addEventListener('fullscreenchange', notificaFullscreen);
++    document.addEventListener('webkitfullscreenchange', notificaFullscreen);
++    document.addEventListener('msfullscreenchange', notificaFullscreen);
++
+   })();
+ </script>
+diff --git a/src/lib/heightSync.ts b/src/lib/heightSync.ts
+index 34c8f85..a4a6c3a 100644
+--- a/src/lib/heightSync.ts
++++ b/src/lib/heightSync.ts
+@@ -52,11 +52,24 @@ export function initHeightSync(): () => void {
+     if (token && event.data.cornice !== token) return;
+     send(true);
+   }
++  // Schermo intero attivato dalla cornice (labvisivo:fullscreen): l'app
++  // non può vedere :fullscreen del documento esterno, quindi la cornice
++  // glielo segnala. Con la classe lf-fullscreen il CSS libera le aree di
++  // lavoro dal limite di 640 px e la zona di scrittura resta interamente
++  // visibile. Stessa validazione del ping: solo dal nostro parent e, se
++  // presente, con il nostro token.
++  function fullscreenMessage(event: MessageEvent) {
++    if (event.source !== window.parent || !event.data || event.data.type !== 'labvisivo:fullscreen') return;
++    if (token && event.data.cornice !== token) return;
++    html.classList.toggle('lf-fullscreen', event.data.active === true);
++    schedule();
++  }
+   const resizeObserver = new ResizeObserver(schedule);
+   resizeObserver.observe(body);
+   const mutationObserver = new MutationObserver(schedule);
+   mutationObserver.observe(body, {subtree:true, childList:true, attributes:true, characterData:true});
+   window.addEventListener('message', ping);
++  window.addEventListener('message', fullscreenMessage);
+   window.addEventListener('resize', schedule);
+   window.addEventListener('load', schedule);
+   window.addEventListener('lf:crop-closed', schedule);
+@@ -67,6 +80,8 @@ export function initHeightSync(): () => void {
+     disposed = true;
+     resizeObserver.disconnect(); mutationObserver.disconnect();
+     window.removeEventListener('message',ping);
++    window.removeEventListener('message',fullscreenMessage);
++    html.classList.remove('lf-fullscreen');
+     window.removeEventListener('resize',schedule);
+     window.removeEventListener('load',schedule);
+     window.removeEventListener('lf:crop-closed',schedule);
+diff --git a/src/clone-widget.css b/src/clone-widget.css
+index 63df51e..495937e 100644
+--- a/src/clone-widget.css
++++ b/src/clone-widget.css
+@@ -42,6 +42,15 @@ html[data-lf-crop-open] .expr-input-page { overflow-y:hidden; }
+ .expr-exercise-frame { position:relative; display:flex; flex-direction:column; height:auto; max-height:min(640px,var(--expr-visible-height,100dvh)); min-height:0; overflow:hidden; }
+ .expr-exercise-scroll { position:relative; flex:0 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-gutter:stable; -webkit-overflow-scrolling:touch; background:var(--background); }
+ html.lf-embedded .expr-exercise-frame { max-height:640px; }
++/* Schermo intero via cornice (labvisivo:fullscreen → classe lf-fullscreen):
++   le aree di lavoro non restano bloccate a 640 px con la barra interna
++   quasi invisibile: l'intera pagina si estende a dimensione naturale e
++   scorre nella cornice a schermo intero, così la zona dove lo studente
++   scrive è SEMPRE completamente visibile e raggiungibile.           */
++html.lf-fullscreen .expr-input-frame,
++html.lf-fullscreen .expr-exercise-frame { height:auto; max-height:none; overflow:visible; }
++html.lf-fullscreen .expr-input-page,
++html.lf-fullscreen .expr-exercise-scroll { overflow:visible; overscroll-behavior-y:auto; }
+ .expr-input-page:focus-visible,.expr-exercise-scroll:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+ .paper-grain { background-image:radial-gradient(#722d8d0a 1px,transparent 1px); background-size:22px 22px; }
+ .equation-widget ::-webkit-scrollbar { width:4px; height:4px; }
